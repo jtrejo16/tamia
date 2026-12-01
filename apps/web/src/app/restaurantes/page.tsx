@@ -92,7 +92,7 @@ export default async function RestaurantsLanding() {
                 Ver el tablero
               </a>
             </div>
-            <p className="rl-rise mt-5 text-sm text-white/65" style={{ "--i": 4 } as React.CSSProperties}>
+            <p className="rl-rise mt-5 text-sm text-white/80" style={{ "--i": 4 } as React.CSSProperties}>
               Sin tarjeta para empezar · ya trae un menú de ejemplo · cancelas cuando quieras
             </p>
           </div>
@@ -174,7 +174,7 @@ export default async function RestaurantsLanding() {
                 Entiende «tres de pastor sin cebolla», pregunta lo que falta (tamaño, tortilla…), repite el pedido con el total y lo crea solo cuando el cliente confirma. El total lo calcula el sistema, no la IA.
               </p>
               <div className="mt-5 space-y-2 rounded-xl bg-paper p-4 text-[13px] ring-1 ring-ink/10">
-                <div className="flex justify-between"><span>3 × Taco al pastor <span className="text-ink/50">(harina, sin cebolla)</span></span><span className="tabular-nums">$66</span></div>
+                <div className="flex justify-between"><span>3 × Taco al pastor <span className="text-ink/75">(harina, sin cebolla)</span></span><span className="tabular-nums">$66</span></div>
                 <div className="flex justify-between"><span>1 × Agua de horchata grande</span><span className="tabular-nums">$37</span></div>
                 <div className="flex justify-between border-t border-ink/15 pt-2 font-semibold"><span>Total · pagas al recoger</span><span className="tabular-nums">$103</span></div>
               </div>
@@ -260,7 +260,7 @@ export default async function RestaurantsLanding() {
                   ]} />
                 </div>
                 <aside className="rounded-xl bg-paper p-4 ring-1 ring-ink/10">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-ink/55">Agenda del día</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink/75">Agenda del día</p>
                   <p className="mt-2 font-display text-3xl font-semibold tabular-nums">8 <span className="text-base font-normal text-ink/70">reservaciones</span></p>
                   <p className="text-sm text-ink/70">31 comensales</p>
                   <div className="mt-5 space-y-4">

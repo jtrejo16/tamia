@@ -116,9 +116,9 @@ export function DemoTester({ signupHref }: { signupHref: string }) {
         ))}
       </div>
 
-      <div className="mt-3 overflow-hidden rounded-3xl bg-white">
+      <div className="mt-3 overflow-hidden rounded-3xl bg-white text-ink">
         <div className="flex items-center gap-3 bg-[#0f766e] px-4 py-3 text-white">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-sm font-semibold">{current.initials}</span>
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-teal-950 text-sm font-semibold text-white">{current.initials}</span>
           <div className="leading-tight">
             <p className="text-sm font-semibold">{current.name}</p>
             <p className="text-xs text-teal-100">asistente virtual · demostración</p>
@@ -139,7 +139,7 @@ export function DemoTester({ signupHref }: { signupHref: string }) {
                 <i className="typing-dot h-1.5 w-1.5 rounded-full bg-ink/50" />
                 <i className="typing-dot h-1.5 w-1.5 rounded-full bg-ink/50" />
               </span>
-              <span className="pr-1 text-xs text-ink/65">La demo usa IA gratuita: puede tardar hasta medio minuto.</span>
+              <span className="pr-1 text-xs text-ink/75">La demo usa IA gratuita: puede tardar hasta un minuto.</span>
             </div>
           )}
         </div>
@@ -190,7 +190,7 @@ export function DemoTester({ signupHref }: { signupHref: string }) {
               maxLength={280}
               disabled={busy || full}
               placeholder={full ? "Llegaste al límite de la demostración" : "Escribe como lo haría un cliente…"}
-              className="min-h-12 flex-1 rounded-full bg-paper-2 px-4 text-[15px] text-ink outline-none ring-1 ring-ink/10 placeholder:text-ink/50 focus:ring-2 focus:ring-teal-600 disabled:opacity-60"
+              className="min-h-12 flex-1 rounded-full bg-paper-2 px-4 text-[15px] text-ink outline-none ring-1 ring-ink/10 placeholder:text-ink/75 focus:ring-2 focus:ring-teal-600 disabled:opacity-60"
               autoComplete="off"
             />
             <button
@@ -204,7 +204,7 @@ export function DemoTester({ signupHref }: { signupHref: string }) {
               </svg>
             </button>
           </form>
-          <p className="mt-2 px-1 text-xs text-ink/65">
+          <p className="mt-2 px-1 text-xs text-ink/75">
             Demostración con un negocio inventado: no se agenda nada real. No escribas datos personales. {Math.max(0, MAX_TURNS - used)} mensajes restantes.
           </p>
         </div>
@@ -216,7 +216,7 @@ export function DemoTester({ signupHref }: { signupHref: string }) {
 function Bubble({ who, children }: { who: "in" | "out"; children: React.ReactNode }) {
   return (
     <div className={`flex ${who === "out" ? "justify-end" : "justify-start"}`}>
-      <p className={`max-w-[88%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-[14px] leading-snug shadow-sm ${who === "out" ? "rounded-tr-sm bg-[#d9fdd3]" : "rounded-tl-sm bg-white"}`}>{children}</p>
+      <p className={`max-w-[88%] whitespace-pre-wrap rounded-2xl text-ink px-3 py-2 text-[14px] leading-snug shadow-sm ${who === "out" ? "rounded-tr-sm bg-[#d9fdd3]" : "rounded-tl-sm bg-white"}`}>{children}</p>
     </div>
   );
 }

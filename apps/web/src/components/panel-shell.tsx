@@ -130,7 +130,7 @@ export function PanelShell({ info, children }: { info: PanelInfo; children: Reac
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-lg font-bold text-night">J</div>
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-white">{info.tenantName}</p>
-                <p className="text-xs text-white/60">Jovia</p>
+                <p className="text-xs text-white/75">Jovia</p>
               </div>
             </div>
           </div>
@@ -162,7 +162,7 @@ export function PanelShell({ info, children }: { info: PanelInfo; children: Reac
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-white">{info.userName}</p>
-                <p className="text-xs text-white/60">{{ owner: "Dueño", agent: "Recepción", viewer: "Solo lectura" }[info.role]}</p>
+                <p className="text-xs text-white/75">{{ owner: "Dueño", agent: "Recepción", viewer: "Solo lectura" }[info.role]}</p>
               </div>
               <button onClick={logout} title="Cerrar sesión" aria-label="Cerrar sesión" className="flex h-11 w-11 items-center justify-center rounded-xl text-white/70 transition duration-150 ease-out hover:bg-white/10 hover:text-white active:scale-[0.97]">
                 <Icon d={ICONS.out} />
@@ -215,7 +215,7 @@ export function PanelShell({ info, children }: { info: PanelInfo; children: Reac
             const active = pathname.startsWith(item.href);
             const n = item.badge && counts ? (counts[item.badge] ?? 0) : 0;
             return (
-              <Link key={item.href} href={item.href} className={cx("relative flex min-h-14 min-w-[76px] flex-1 flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium transition-colors", active ? "text-emerald-300" : "text-white/65")}>
+              <Link key={item.href} href={item.href} className={cx("relative flex min-h-14 min-w-[76px] flex-1 flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium transition-colors", active ? "text-emerald-300" : "text-white/80")}>
                 <Icon d={item.icon} />
                 {item.label}
                 {(n > 0 || item.badge === "setup") && (

@@ -16,7 +16,7 @@ export function AppFrame({ title, children, className = "" }: { title: string; c
         <span className="h-2.5 w-2.5 rounded-full bg-ink/15" />
         <span className="h-2.5 w-2.5 rounded-full bg-ink/15" />
         <span className="h-2.5 w-2.5 rounded-full bg-ink/15" />
-        <span className="ml-3 truncate text-xs font-medium text-ink/55">{title}</span>
+        <span className="ml-3 truncate text-xs font-medium text-ink/75">{title}</span>
       </div>
       {children}
     </div>
@@ -28,7 +28,7 @@ export function AppFrame({ title, children, className = "" }: { title: string; c
 export function Msg({ who, children }: { who: "in" | "out"; children: ReactNode }) {
   return (
     <div className={`flex ${who === "out" ? "justify-end" : "justify-start"}`}>
-      <p className={`max-w-[86%] rounded-2xl px-3 py-2 text-[13px] leading-snug shadow-sm ${who === "out" ? "rounded-tr-sm bg-[#d9fdd3]" : "rounded-tl-sm bg-white"}`}>{children}</p>
+      <p className={`max-w-[86%] rounded-2xl text-ink px-3 py-2 text-[13px] leading-snug shadow-sm ${who === "out" ? "rounded-tr-sm bg-[#d9fdd3]" : "rounded-tl-sm bg-white"}`}>{children}</p>
     </div>
   );
 }
@@ -39,13 +39,13 @@ export function PhoneShell({ initials, name, children }: { initials: string; nam
     <div className="mx-auto w-full max-w-[330px] rounded-[2.4rem] bg-ink p-2.5 shadow-[0_40px_70px_-30px_rgb(27_26_23/0.6)]">
       <div className="overflow-hidden rounded-[1.9rem] bg-white">
         <div className="flex items-center gap-3 bg-[#0f766e] px-4 py-3 text-white">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-sm font-semibold">{initials}</span>
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-teal-950 text-sm font-semibold text-white">{initials}</span>
           <div className="leading-tight">
             <p className="text-sm font-semibold">{name}</p>
             <p className="text-xs text-teal-100">asistente virtual · en línea</p>
           </div>
         </div>
-        <div className="space-y-2 bg-[#efeae2] px-3 py-4">{children}</div>
+        <div className="space-y-2 bg-[#efeae2] text-ink px-3 py-4">{children}</div>
       </div>
     </div>
   );
@@ -83,7 +83,7 @@ export function LandingHeader({ homeHref, badge, nav, login, signup, dark = fals
     <header className={`sticky top-0 z-30 border-b backdrop-blur-xl ${dark ? "border-white/10 bg-night/50 text-white" : "border-ink/10 bg-paper/90"}`}>
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-6">
         <a href={homeHref} className="flex min-h-11 items-center gap-2.5" aria-label="Jovia, inicio">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-700 font-display text-xl font-bold text-white">J</span>
+          <span className={`flex h-9 w-9 items-center justify-center rounded-xl font-display text-xl font-bold ${dark ? "bg-white text-night" : "bg-teal-700 text-white"}`}>J</span>
           <span className="font-display text-xl font-semibold tracking-tight">Jovia</span>
           {badge && <span className={`hidden rounded-full px-2 py-0.5 text-xs font-semibold sm:inline ${dark ? "bg-white/15 text-white" : "bg-chili/10 text-orange-900"}`}>{badge}</span>}
         </a>
@@ -153,10 +153,10 @@ function Card({ c }: { c: BoardCard }) {
     <div className="rounded-xl bg-white p-3 text-[13px] shadow-sm ring-1 ring-ink/10">
       <div className="flex items-center justify-between gap-2">
         <p className="font-semibold text-ink">{c.who}</p>
-        {c.tag && <span className="rounded-full bg-paper-2 px-2 py-0.5 text-[10.5px] font-semibold text-ink/65">{c.tag}</span>}
+        {c.tag && <span className="rounded-full bg-paper-2 px-2 py-0.5 text-[10.5px] font-semibold text-ink/75">{c.tag}</span>}
       </div>
       <p className="mt-1 text-ink/80">{c.what}</p>
-      <p className="mt-0.5 text-xs text-ink/55">{c.meta}</p>
+      <p className="mt-0.5 text-xs text-ink/75">{c.meta}</p>
     </div>
   );
 }
@@ -185,7 +185,7 @@ export function AforoMeter({ label, used, capacity }: { label: string; used: num
     <div>
       <div className="flex items-baseline justify-between text-[13px]">
         <span className="font-medium text-ink">{label}</span>
-        <span className="tabular-nums text-ink/60">
+        <span className="tabular-nums text-ink/75">
           {used} de {capacity} lugares
         </span>
       </div>
@@ -200,7 +200,7 @@ export function Slots({ slots }: { slots: Array<[string, boolean]> }) {
   return (
     <div className="flex flex-wrap gap-2">
       {slots.map(([t, ok]) => (
-        <span key={t} className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold tabular-nums ${ok ? "bg-teal-50 text-teal-900 ring-1 ring-teal-700/30" : "bg-ink/5 text-ink/60 line-through decoration-ink/40"}`}>
+        <span key={t} className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold tabular-nums ${ok ? "bg-teal-50 text-teal-900 ring-1 ring-teal-700/30" : "bg-ink/5 text-ink/75 line-through decoration-ink/40"}`}>
           {t}
         </span>
       ))}
@@ -211,7 +211,7 @@ export function Slots({ slots }: { slots: Array<[string, boolean]> }) {
 export function ZonesTable({ rows }: { rows: Array<[string, string, string]> }) {
   return (
     <div className="divide-y divide-ink/10 rounded-xl bg-white text-[13px] ring-1 ring-ink/10">
-      <div className="grid grid-cols-[1fr_auto_auto] gap-4 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-ink/50">
+      <div className="grid grid-cols-[1fr_auto_auto] gap-4 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-ink/75">
         <span>Colonia</span>
         <span>Envío</span>
         <span>Mínimo</span>
@@ -220,7 +220,7 @@ export function ZonesTable({ rows }: { rows: Array<[string, string, string]> }) 
         <div key={z} className="grid grid-cols-[1fr_auto_auto] gap-4 px-3 py-2">
           <span className="font-medium text-ink">{z}</span>
           <span className="tabular-nums text-ink/80">{fee}</span>
-          <span className="tabular-nums text-ink/55">{min}</span>
+          <span className="tabular-nums text-ink/75">{min}</span>
         </div>
       ))}
     </div>
@@ -231,8 +231,8 @@ export function MenuLine({ name, note, price, soldOut = false }: { name: string;
   return (
     <div className="flex items-start justify-between gap-3 py-2">
       <div className="min-w-0">
-        <p className={`text-[14px] font-semibold ${soldOut ? "text-ink/40 line-through" : "text-ink"}`}>{name}</p>
-        <p className="text-xs text-ink/55">{note}</p>
+        <p className={`text-[14px] font-semibold ${soldOut ? "text-ink/60 line-through" : "text-ink"}`}>{name}</p>
+        <p className="text-xs text-ink/75">{note}</p>
       </div>
       {soldOut ? (
         <span className="shrink-0 rounded-full bg-chili/10 px-2 py-0.5 text-xs font-semibold text-orange-900">Agotado</span>

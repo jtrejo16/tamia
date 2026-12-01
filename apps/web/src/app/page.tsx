@@ -83,7 +83,7 @@ export default async function Landing() {
                 Hablar con la demo
               </a>
             </div>
-            <p className="rl-rise mt-5 text-sm text-white/65" style={rise(4)}>
+            <p className="rl-rise mt-5 text-sm text-white/80" style={rise(4)}>
               Sin tarjeta para empezar · se configura en minutos · cancelas cuando quieras
             </p>
           </div>

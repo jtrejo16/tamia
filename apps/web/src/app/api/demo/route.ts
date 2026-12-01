@@ -1,11 +1,11 @@
-import { createLLMProvider, type ChatMessage, type LLMProvider } from "@empleado/llm";
+import { FreeModelProvider, OpenRouterProvider, type ChatMessage, type LLMProvider } from "@empleado/llm";
 import { NextResponse, type NextRequest } from "next/server";
 import { failure, readJson, sameOrigin } from "@/lib/api";
 import { getLimiter } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
-// Los modelos gratuitos pueden tardar; el cliente espera hasta este limite.
-export const maxDuration = 90;
+// Los modelos gratuitos pueden tardar: 80 s al principal + 60 s al de respaldo caben aqui.
+export const maxDuration = 170;
 
 /**
  * Probador publico de Jovia (portada). Sin cuenta, sin herramientas y SIN datos reales: habla como el asistente de un
@@ -50,8 +50,11 @@ let provider: LLMProvider | null = null;
 function llm(): LLMProvider {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error("sin OPENROUTER_API_KEY");
-  // mode "free": ignora el modelo pedido y usa siempre los gratuitos.
-  return (provider ??= createLLMProvider({ apiKey, mode: "free", appName: "Jovia (probador publico)" }));
+  // Siempre los modelos GRATUITOS (el envoltorio ignora el modelo que se pida). Mas tiempo de espera que el panel
+  // (los gratuitos llegan a tardar mas de un minuto) y un solo reintento por limite de peticiones, para no encadenar esperas.
+  return (provider ??= new FreeModelProvider(
+    new OpenRouterProvider({ apiKey, appName: "Jovia (probador publico)", timeoutMs: 80_000, rateLimitRetries: 1, retryDelayMs: 3000 }),
+  ));
 }
 
 function unavailable(message: string, status = 503): NextResponse {
