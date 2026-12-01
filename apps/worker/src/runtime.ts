@@ -1,7 +1,16 @@
 import { SocialClient, WhatsAppClient } from "@empleado/channels";
-import { createDb, type DbHandle } from "@empleado/db";
+import { createDb, tenants, withTenant, type DbHandle } from "@empleado/db";
+import { eq } from "drizzle-orm";
 import { MercadoPagoClient, emailDepsFromEnv, reconcileSubscriptions, syncAppointmentsToGoogle } from "@empleado/inbox";
-import { createLLMProvider, type LLMProvider } from "@empleado/llm";
+import {
+  GroqTranscriber,
+  OpenRouterTranscriber,
+  audioFormatFromMime,
+  createLLMProvider,
+  dataCollectionFor,
+  parseLlmMode,
+  type LLMProvider,
+} from "@empleado/llm";
 import type { Redis } from "ioredis";
 import { loadChannelAccess } from "./channel-access";
 import { consoleLogger, type Logger, type WorkerConfig } from "./config";
@@ -81,6 +90,24 @@ export function startSystem(config: WorkerConfig, system: WorkerSystem): () => v
           baseUrl: config.graphBaseUrl,
         });
 
+  // Notas de voz. Dos servicios de voz a texto: Groq (cupo gratuito, con GROQ_API_KEY) y OpenRouter (de pago: exige al menos
+  // 0.50 USD de saldo; en modo gratuito solo se usa si se indica TRANSCRIPTION_MODEL). TRANSCRIPTION_MODEL=off lo apaga todo.
+  // Negocios de salud: solo OpenRouter con "no retener datos"; Groq no ofrece esa garantia, asi que con ellos no se usa.
+  const transcriptionOff = config.transcriptionModel?.toLowerCase() === "off";
+  const openRouterOn = !transcriptionOff && !(parseLlmMode(config.llmMode) === "free" && !config.transcriptionModel);
+  const groqOn = !transcriptionOff && Boolean(config.groqApiKey);
+  const makeOpenRouter = (dataCollection: "allow" | "deny") =>
+    new OpenRouterTranscriber({
+      apiKey: config.openRouterApiKey,
+      model: config.transcriptionModel,
+      appName: "Jovia (notas de voz)",
+      dataCollection,
+    });
+  const transcribers = {
+    allow: groqOn ? new GroqTranscriber({ apiKey: config.groqApiKey! }) : openRouterOn ? makeOpenRouter("allow") : null,
+    deny: openRouterOn ? makeOpenRouter("deny") : null,
+  };
+
   const inbound = createInboundProcessor({
     db: db.db,
     llm,
@@ -88,6 +115,29 @@ export function startSystem(config: WorkerConfig, system: WorkerSystem): () => v
     lock,
     limiter,
     log,
+    transcribeAudio:
+      !transcribers.allow && !transcribers.deny
+        ? undefined
+        : async (job) => {
+          const { message } = job;
+          if (!message.mediaId || !audioFormatFromMime(message.mimeType)) return null; // sin archivo o formato no soportado (AMR...)
+          const access = await loadChannelAccess(db.db, config.encryptionKey, job.tenantId, job.channelId);
+          if (!access?.accessToken) return null;
+          const media = await new WhatsAppClient({
+            accessToken: access.accessToken,
+            phoneNumberId: access.phoneNumberId,
+            apiVersion: config.graphApiVersion,
+            baseUrl: config.graphBaseUrl,
+          }).downloadMedia(message.mediaId, { maxBytes: 8 * 1024 * 1024 });
+          const format = audioFormatFromMime(media.mimeType) ?? audioFormatFromMime(message.mimeType);
+          if (!format) return null;
+          // Negocios de salud: solo proveedores que no retienen el audio (igual que con los mensajes de texto).
+          const [tenant] = await withTenant(db.db, { tenantId: job.tenantId }, (tx) =>
+            tx.select({ vertical: tenants.vertical }).from(tenants).where(eq(tenants.id, job.tenantId)),
+          );
+          const transcriber = transcribers[dataCollectionFor(tenant?.vertical ?? "otro")];
+          return transcriber ? transcriber.transcribe({ audio: media.data, format }) : null;
+        },
     markRead: async (job) => {
       const access = await loadChannelAccess(db.db, config.encryptionKey, job.tenantId, job.channelId);
       if (!access?.accessToken) return;

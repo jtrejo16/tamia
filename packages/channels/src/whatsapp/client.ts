@@ -111,6 +111,52 @@ export class WhatsAppClient {
     }
   }
 
+  /**
+   * Baja un archivo que mando el cliente (nota de voz, imagen...). Son dos pasos de la Graph API: el id da una URL
+   * temporal y esa URL se descarga con el mismo token. Rechaza lo que pese mas de `maxBytes` (sin bajarlo si Meta ya
+   * informa el tamano) para que un archivo enorme no llene la memoria del servicio.
+   */
+  async downloadMedia(mediaId: string, options: { maxBytes?: number } = {}): Promise<{ data: Uint8Array; mimeType: string }> {
+    const maxBytes = options.maxBytes ?? 10 * 1024 * 1024;
+    const headers = { Authorization: `Bearer ${this.options.accessToken}` };
+    const signal = () => AbortSignal.timeout(this.options.timeoutMs ?? 15_000);
+    const network = (e: unknown) =>
+      new WhatsAppApiError(`Fallo de red con WhatsApp (${e instanceof Error ? e.name : "error"})`, { kind: "server" });
+    const rejected = (what: string, response: Response, code?: number) =>
+      new WhatsAppApiError(`WhatsApp rechazo ${what} (HTTP ${response.status}${code ? `, codigo ${code}` : ""})`, {
+        status: response.status,
+        code,
+        kind: classifyGraphError(response.status, code),
+      });
+
+    // 1) Metadatos: URL temporal, tipo y tamano.
+    let meta: Response;
+    try {
+      meta = await this.doFetch(`${this.base}/${encodeURIComponent(mediaId)}`, { headers, signal: signal() });
+    } catch (e) {
+      throw network(e);
+    }
+    const metaJson = (await meta.json().catch(() => ({}))) as { url?: string; mime_type?: string; file_size?: number; error?: { code?: number } };
+    if (!meta.ok || metaJson.error || !metaJson.url) throw rejected("la consulta del archivo", meta, metaJson.error?.code);
+    if (typeof metaJson.file_size === "number" && metaJson.file_size > maxBytes) {
+      throw new WhatsAppApiError(`El archivo pesa ${metaJson.file_size} bytes; el maximo es ${maxBytes}`, { kind: "other" });
+    }
+
+    // 2) Descarga del archivo.
+    let file: Response;
+    try {
+      file = await this.doFetch(metaJson.url, { headers, signal: signal() });
+    } catch (e) {
+      throw network(e);
+    }
+    if (!file.ok) throw rejected("la descarga del archivo", file);
+    const data = new Uint8Array(await file.arrayBuffer());
+    if (data.byteLength > maxBytes) {
+      throw new WhatsAppApiError(`El archivo pesa ${data.byteLength} bytes; el maximo es ${maxBytes}`, { kind: "other" });
+    }
+    return { data, mimeType: metaJson.mime_type ?? file.headers.get("content-type") ?? "application/octet-stream" };
+  }
+
   private async send(payload: Record<string, unknown>): Promise<{ wamid: string }> {
     const json = (await this.post({ recipient_type: "individual", ...payload })) as {
       messages?: Array<{ id?: string }>;

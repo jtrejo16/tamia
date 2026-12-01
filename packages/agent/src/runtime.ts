@@ -46,6 +46,8 @@ export interface RunTurnInput {
   text: string;
   type?: Message["type"];
   transcript?: string;
+  /** Costo de pasar la nota de voz a texto (se hizo antes del turno): se registra como consumo del negocio. */
+  transcription?: { model: string; seconds: number | null; costUsdMicros: number };
   mediaUrl?: string;
   /** wamid de Meta: evita procesar dos veces el mismo mensaje. */
   externalMessageId?: string;
@@ -230,6 +232,16 @@ export async function runAgentTurn(input: RunTurnInput): Promise<TurnResult> {
       if (!input.externalMessageId || !(await isUnansweredRetry(tx, conversation.channelId, conversationId, input.externalMessageId))) {
         return { duplicate: true as const };
       }
+    }
+    if (input.transcription && saved[0]) {
+      await tx.insert(usageEvents).values({
+        tenantId,
+        kind: "transcription",
+        model: input.transcription.model,
+        costUsdMicros: input.transcription.costUsdMicros,
+        refMessageId: saved[0].id,
+        meta: { seconds: input.transcription.seconds },
+      });
     }
 
     await tx

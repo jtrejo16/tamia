@@ -386,3 +386,40 @@ describe("credenciales del canal", () => {
     expect(() => openChannelCredentials(blob, key, "t2", "c1")).toThrow(/No se pudo descifrar/);
   });
 });
+
+describe("descarga de archivos del cliente (notas de voz)", () => {
+  const meta = (extra: Record<string, unknown> = {}) =>
+    new Response(JSON.stringify({ url: "https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=M1", mime_type: "audio/ogg; codecs=opus", file_size: 4, ...extra }), { status: 200 });
+  const file = (bytes = [1, 2, 3, 4]) => new Response(new Uint8Array(bytes), { status: 200 });
+  const client = (fetchImpl: typeof fetch) => new WhatsAppClient({ accessToken: "TOKEN-SECRETO", phoneNumberId: PNID, fetch: fetchImpl, apiVersion: "v23.0" });
+
+  it("pide la URL con el id, baja el archivo con el mismo token y devuelve bytes y tipo", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(meta()).mockResolvedValueOnce(file());
+    const res = await client(fetchMock).downloadMedia("MEDIA123");
+    expect(res.mimeType).toBe("audio/ogg; codecs=opus");
+    expect([...res.data]).toEqual([1, 2, 3, 4]);
+    expect(fetchMock.mock.calls[0]![0]).toBe("https://graph.facebook.com/v23.0/MEDIA123");
+    expect(fetchMock.mock.calls[0]![1].headers.Authorization).toBe("Bearer TOKEN-SECRETO");
+    expect(fetchMock.mock.calls[1]![0]).toContain("lookaside.fbsbx.com");
+    expect(fetchMock.mock.calls[1]![1].headers.Authorization).toBe("Bearer TOKEN-SECRETO");
+  });
+
+  it("no baja un archivo que Meta ya informa demasiado grande", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(meta({ file_size: 50_000_000 }));
+    await expect(client(fetchMock).downloadMedia("M", { maxBytes: 1000 })).rejects.toBeInstanceOf(WhatsAppApiError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("clasifica los fallos: token vencido, error de Meta y red caida, sin filtrar el token", async () => {
+    const auth = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 190 } }), { status: 401 }));
+    await expect(client(auth).downloadMedia("M")).rejects.toMatchObject({ kind: "auth" });
+
+    const gone = vi.fn().mockResolvedValueOnce(meta()).mockResolvedValueOnce(new Response("", { status: 500 }));
+    await expect(client(gone).downloadMedia("M")).rejects.toMatchObject({ kind: "server" });
+
+    const net = vi.fn().mockRejectedValue(new TypeError("boom TOKEN-SECRETO"));
+    const e = (await client(net).downloadMedia("M").catch((x: unknown) => x)) as Error;
+    expect(e).toBeInstanceOf(WhatsAppApiError);
+    expect(e.message).not.toContain("TOKEN-SECRETO");
+  });
+});

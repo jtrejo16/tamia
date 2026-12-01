@@ -28,6 +28,13 @@ export interface WorkerConfig {
   graphBaseUrl?: string;
   openRouterApiKey: string;
   llmMode?: string;
+  /**
+   * Modelo de voz a texto para las notas de voz. Vacio = el de por defecto, salvo en modo gratuito (LLM_MODE=free), donde
+   * no se transcribe a menos que se indique uno. "off" lo apaga.
+   */
+  transcriptionModel?: string;
+  /** Clave de Groq: voz a texto con cupo gratuito (alternativa a OpenRouter, que pide saldo). */
+  groqApiKey?: string;
   webhookPort: number;
 }
 
@@ -41,6 +48,8 @@ export function loadConfig(): WorkerConfig {
     graphBaseUrl: process.env.GRAPH_BASE_URL || undefined,
     openRouterApiKey: required("OPENROUTER_API_KEY"),
     llmMode: process.env.LLM_MODE,
+    transcriptionModel: process.env.TRANSCRIPTION_MODEL?.trim() || undefined,
+    groqApiKey: process.env.GROQ_API_KEY?.trim() || undefined,
     webhookPort: Number(process.env.WEBHOOK_PORT || 3001),
   };
 }

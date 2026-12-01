@@ -21,6 +21,11 @@ export interface InboundDeps {
   limiter: RateLimiter;
   /** Palomitas azules; mejor esfuerzo, no bloquea el turno. */
   markRead?: (job: InboundJobData) => Promise<void>;
+  /**
+   * Pasa una nota de voz de WhatsApp a texto (baja el audio y lo transcribe). Sin esta dependencia el audio se guarda y
+   * el asistente solo sabe que no pudo transcribirse. Devuelve null si no se puede (formato no soportado, sin audio...).
+   */
+  transcribeAudio?: (job: InboundJobData) => Promise<{ text: string; model: string; seconds: number | null; costUsd: number } | null>;
   now?: () => Date;
   log?: Logger;
 }
@@ -83,6 +88,26 @@ export function createInboundProcessor(deps: InboundDeps) {
       // Negocio sin acceso (pendiente de aprobacion o sin suscripcion vigente): se guarda el mensaje
       // para que se vea en la bandeja, pero el asistente no responde.
       const access = await tenantAccess(deps.db, tenantId);
+
+      // Notas de voz (solo WhatsApp): se pasan a texto antes del turno para que el asistente las conteste como un mensaje.
+      // Si falla, el audio queda guardado y el asistente pide al cliente que lo escriba. No se gasta con un negocio sin acceso.
+      let transcript: string | undefined;
+      let transcription: { model: string; seconds: number | null; costUsdMicros: number } | undefined;
+      if (!social && message.type === "audio" && deps.transcribeAudio && access.allowed) {
+        try {
+          const t = await deps.transcribeAudio(job);
+          if (t?.text) {
+            transcript = t.text;
+            transcription = { model: t.model, seconds: t.seconds, costUsdMicros: Math.round(t.costUsd * 1_000_000) };
+            log("inbound.transcribed", { tenantId, seconds: t.seconds, chars: t.text.length, costUsd: t.costUsd });
+          } else {
+            log("inbound.transcription_empty", { tenantId });
+          }
+        } catch (e) {
+          log("inbound.transcription_failed", { tenantId, error: e instanceof Error ? e.message : String(e) });
+        }
+      }
+
       const result = await runAgentTurn({
         agentDisabledReason: access.allowed ? undefined : access.reason,
         db: deps.db,
@@ -91,6 +116,7 @@ export function createInboundProcessor(deps: InboundDeps) {
         conversationId: ref.conversationId,
         text,
         type: message.type,
+        ...(transcript ? { transcript, transcription } : {}),
         mediaUrl: message.mediaUrl ?? (message.mediaId ? `wa-media:${message.mediaId}` : undefined),
         externalMessageId: message.id,
         now: deps.now?.(),

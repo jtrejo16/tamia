@@ -1,9 +1,9 @@
 import type { InboundJobData } from "@empleado/channels";
-import { contacts, conversations, messages, subscriptions, tenants } from "@empleado/db";
+import { contacts, conversations, messages, subscriptions, tenants, usageEvents } from "@empleado/db";
 import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { noLock } from "../src/lock";
-import { createInboundProcessor } from "../src/processors/inbound";
+import { createInboundProcessor, type InboundDeps } from "../src/processors/inbound";
 import { unlimited } from "../src/ratelimit";
 import { FakeLLM, NOW, dropWorld, makeWorld, openDbs, type Dbs, type World, type Step } from "./helpers";
 
@@ -18,7 +18,7 @@ afterAll(async () => {
   await dbs.owner.close();
 });
 
-async function setup(steps?: Step[], limiter = unlimited) {
+async function setup(steps?: Step[], limiter = unlimited, transcribeAudio?: InboundDeps["transcribeAudio"]) {
   const w = await makeWorld(dbs.owner, { lastInboundAt: null });
   worlds.push(w);
   const llm = new FakeLLM(steps);
@@ -29,6 +29,7 @@ async function setup(steps?: Step[], limiter = unlimited) {
     enqueueOutbound: async (job) => void enqueued.push(job),
     lock: noLock,
     limiter,
+    transcribeAudio,
     now: () => NOW,
   });
   const job = (over: Partial<InboundJobData["message"]> = {}, extra: Partial<InboundJobData> = {}): InboundJobData => ({
@@ -137,6 +138,54 @@ describe("procesador de mensajes entrantes", () => {
     const [row] = await dbs.owner.db.select().from(messages).where(and(eq(messages.conversationId, w.conversationId), eq(messages.externalId, "wamid.AUD")));
     expect(row!.type).toBe("audio");
     expect(JSON.stringify(llm.requests[0]!.messages)).toContain("Nota de voz");
+  });
+
+  it("con transcripcion, la nota de voz llega al agente como texto y se registra el consumo", async () => {
+    const transcribe = vi.fn().mockResolvedValue({ text: "quiero una cita el jueves por la tarde", model: "openai/whisper-large-v3-turbo", seconds: 7.5, costUsd: 0.0006 });
+    const { w, llm, enqueued, process, job } = await setup([{ text: "¡Claro! Tengo el jueves a las 4." }], unlimited, transcribe);
+    const result = await process(job({ id: "wamid.VOZ", type: "audio", text: "", mediaId: "MEDIA9", mimeType: "audio/ogg; codecs=opus" }));
+    expect(result).toMatchObject({ status: "processed", action: "send" });
+    expect(enqueued).toHaveLength(1);
+    expect(transcribe).toHaveBeenCalledTimes(1);
+
+    const [row] = await dbs.owner.db.select().from(messages).where(and(eq(messages.conversationId, w.conversationId), eq(messages.externalId, "wamid.VOZ")));
+    expect(row).toMatchObject({ type: "audio", transcript: "quiero una cita el jueves por la tarde", mediaUrl: "wa-media:MEDIA9" });
+    const lastUser = llm.requests[0]!.messages.filter((m) => m.role === "user").at(-1);
+    expect(lastUser!.content).toContain("[Nota de voz transcrita] quiero una cita el jueves por la tarde");
+
+    const usage = await dbs.owner.db.select().from(usageEvents).where(and(eq(usageEvents.tenantId, w.tenantId), eq(usageEvents.kind, "transcription")));
+    expect(usage).toHaveLength(1);
+    expect(usage[0]).toMatchObject({ model: "openai/whisper-large-v3-turbo", costUsdMicros: 600, refMessageId: row!.id, meta: { seconds: 7.5 } });
+  });
+
+  it("si la transcripcion falla o no devuelve texto, el audio se guarda y el agente sigue sabiendo que no se pudo transcribir", async () => {
+    for (const transcribe of [vi.fn().mockRejectedValue(new Error("sin servicio")), vi.fn().mockResolvedValue(null), vi.fn().mockResolvedValue({ text: "", model: "m", seconds: null, costUsd: 0 })]) {
+      const { w, llm, enqueued, process, job } = await setup(undefined, unlimited, transcribe);
+      const result = await process(job({ id: "wamid.VOZ2", type: "audio", text: "", mediaId: "M", mimeType: "audio/ogg" }));
+      expect(result).toMatchObject({ status: "processed", action: "send" });
+      expect(enqueued).toHaveLength(1);
+      const [row] = await dbs.owner.db.select().from(messages).where(and(eq(messages.conversationId, w.conversationId), eq(messages.externalId, "wamid.VOZ2")));
+      expect(row!.transcript).toBeNull();
+      expect(JSON.stringify(llm.requests[0]!.messages)).toContain("no se pudo transcribir");
+      const usage = await dbs.owner.db.select().from(usageEvents).where(and(eq(usageEvents.tenantId, w.tenantId), eq(usageEvents.kind, "transcription")));
+      expect(usage).toHaveLength(0);
+    }
+  });
+
+  it("solo se transcriben audios de WhatsApp: un texto o una imagen no llaman al servicio de voz", async () => {
+    const transcribe = vi.fn().mockResolvedValue({ text: "x", model: "m", seconds: 1, costUsd: 0 });
+    const { process, job } = await setup(undefined, unlimited, transcribe);
+    await process(job({ id: "wamid.T1", text: "Hola" }));
+    await process(job({ id: "wamid.I1", type: "image", text: "", mediaId: "MI", mimeType: "image/jpeg" }));
+    expect(transcribe).not.toHaveBeenCalled();
+  });
+
+  it("si el negocio no tiene acceso, no se gasta en transcribir", async () => {
+    const transcribe = vi.fn().mockResolvedValue({ text: "hola", model: "m", seconds: 1, costUsd: 0 });
+    const { w, process, job } = await setup(undefined, unlimited, transcribe);
+    await dbs.owner.db.update(tenants).set({ status: "pending" }).where(eq(tenants.id, w.tenantId));
+    await process(job({ id: "wamid.VOZ3", type: "audio", text: "", mediaId: "M", mimeType: "audio/ogg" }));
+    expect(transcribe).not.toHaveBeenCalled();
   });
 
   it("si el agente envia la ubicacion, se encolan dos envios y el texto va primero", async () => {
