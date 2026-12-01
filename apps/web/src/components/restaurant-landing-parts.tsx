@@ -38,7 +38,7 @@ export function PhoneShell({ initials, name, children }: { initials: string; nam
   return (
     <div className="mx-auto w-full max-w-[330px] rounded-[2.4rem] bg-ink p-2.5 shadow-[0_40px_70px_-30px_rgb(27_26_23/0.6)]">
       <div className="overflow-hidden rounded-[1.9rem] bg-white">
-        <div className="flex items-center gap-3 bg-[#0f766e] px-4 py-3 text-white">
+        <div className="flex items-center gap-3 bg-[#075e54] px-4 py-3 text-white">
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-teal-950 text-sm font-semibold text-white">{initials}</span>
           <div className="leading-tight">
             <p className="text-sm font-semibold">{name}</p>
@@ -80,11 +80,12 @@ export const SMALL_LIGHT = `${BTN} inline-flex min-h-11 items-center justify-cen
 
 export function LandingHeader({ homeHref, badge, nav, login, signup, dark = false }: { homeHref: string; badge?: string; nav: Array<[string, string]>; login: string; signup: string; dark?: boolean }) {
   return (
-    <header className={`sticky top-0 z-30 border-b backdrop-blur-xl ${dark ? "border-white/10 bg-night/50 text-white" : "border-ink/10 bg-paper/90"}`}>
+    <header className={`sticky top-0 z-30 border-b backdrop-blur-xl ${dark ? "border-white/10 bg-night/85 text-white" : "border-ink/10 bg-paper/90"}`}>
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-6">
         <a href={homeHref} className="flex min-h-11 items-center gap-2.5" aria-label="Jovia, inicio">
-          <span className={`flex h-9 w-9 items-center justify-center rounded-xl font-display text-xl font-bold ${dark ? "bg-white text-night" : "bg-teal-700 text-white"}`}>J</span>
-          <span className="font-display text-xl font-semibold tracking-tight">Jovia</span>
+          {/* Logotipo de la marca: sus letras son grises claras, pensadas para fondo oscuro. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/jovia-logo.png" alt="Jovia" width={760} height={267} className="h-9 w-auto" />
           {badge && <span className={`hidden rounded-full px-2 py-0.5 text-xs font-semibold sm:inline ${dark ? "bg-white/15 text-white" : "bg-chili/10 text-orange-900"}`}>{badge}</span>}
         </a>
         <nav aria-label="Secciones" className={`hidden items-center gap-6 whitespace-nowrap text-sm font-medium lg:flex xl:gap-7 ${dark ? "text-white/75" : "text-ink/70"}`}>
@@ -109,15 +110,16 @@ export function LandingHeader({ homeHref, badge, nav, login, signup, dark = fals
 
 export function LandingFooter({ links }: { links: Array<[string, string]> }) {
   return (
-    <footer className="border-t border-ink/10 bg-paper">
-      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-5 py-6 text-sm text-ink/70 sm:flex-row sm:px-6">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-700 font-display text-sm font-bold text-white">J</span>
-          <span>© {new Date().getFullYear()} Jovia · México</span>
+    <footer className="border-t border-white/10 bg-night text-white">
+      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-5 py-6 text-sm text-white/75 sm:flex-row sm:px-6">
+        <div className="flex items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/jovia-logo.png" alt="Jovia" width={760} height={267} className="h-7 w-auto" />
+          <span>© {new Date().getFullYear()} · México</span>
         </div>
         <nav aria-label="Pie de página" className="flex flex-wrap justify-center gap-x-5">
           {links.map(([href, label]) => (
-            <a key={href} className="inline-flex min-h-11 items-center hover:text-ink" href={href}>
+            <a key={href} className="inline-flex min-h-11 items-center hover:text-white" href={href}>
               {label}
             </a>
           ))}
@@ -190,7 +192,7 @@ export function AforoMeter({ label, used, capacity }: { label: string; used: num
         </span>
       </div>
       <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-ink/10" role="img" aria-label={`${pct} por ciento del aforo`}>
-        <div className={`h-full rounded-full ${pct >= 85 ? "bg-chili" : "bg-[#0f766e]"}`} style={{ width: `${pct}%` }} />
+        <div className={`h-full rounded-full ${pct >= 85 ? "bg-chili" : "bg-teal-600"}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -277,7 +279,7 @@ export function CallCard() {
 
 export function Tick({ light = false }: { light?: boolean }) {
   return (
-    <svg className={`mt-0.5 h-4 w-4 shrink-0 ${light ? "text-teal-300" : "text-[#0f766e]"}`} viewBox="0 0 20 20" fill="currentColor" aria-hidden>
+    <svg className={`mt-0.5 h-4 w-4 shrink-0 ${light ? "text-teal-300" : "text-teal-600"}`} viewBox="0 0 20 20" fill="currentColor" aria-hidden>
       <path fillRule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-7.5 7.5a1 1 0 0 1-1.4 0L3.3 9.7a1 1 0 1 1 1.4-1.4l3.8 3.8 6.8-6.8a1 1 0 0 1 1.4 0Z" clipRule="evenodd" />
     </svg>
   );

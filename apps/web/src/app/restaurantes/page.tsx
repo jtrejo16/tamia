@@ -47,7 +47,7 @@ const HERO_SCRIPT: ScriptLine[] = [
 ];
 
 const BTN_LIGHT =
-  "inline-flex min-h-12 items-center justify-center rounded-full bg-white px-7 py-3 text-base font-semibold text-night transition duration-150 ease-out hover:-translate-y-px hover:bg-emerald-50 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-night";
+  "inline-flex min-h-12 items-center justify-center rounded-full bg-white px-7 py-3 text-base font-semibold text-night transition duration-150 ease-out hover:-translate-y-px hover:bg-teal-50 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-night";
 const BTN_GLASS =
   "glass inline-flex min-h-12 items-center justify-center rounded-full px-7 py-3 text-base font-semibold text-white transition duration-150 ease-out hover:bg-white/15 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-white";
 const PRIMARY = BTN_LIGHT;
@@ -111,7 +111,7 @@ export default async function RestaurantsLanding() {
                 <p className="text-white/75">3 × Taco al pastor, 1 × Horchata grande · $103</p>
               </div>
               <div className="glass rl-pop mt-3 rounded-2xl p-4 text-[13px] text-white lg:absolute lg:-right-72 lg:bottom-28 lg:mt-0 lg:w-60" style={{ "--d": "2.8s" } as React.CSSProperties}>
-                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-emerald-300">
+                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-teal-300">
                   <Icon name="bell" className="h-4 w-4" /> Aviso al cliente
                 </p>
                 <p className="mt-1.5 text-white/90">«Tu pedido #12 ya está listo para recoger.»</p>
@@ -252,7 +252,7 @@ export default async function RestaurantsLanding() {
                   <Column title="Preparando" tone="bg-sky-50 ring-1 ring-sky-200" count={1} cards={[
                     { who: "#11 · Ana", what: "5 × Taco de suadero", meta: "$130", tag: "Recoger" },
                   ]} />
-                  <Column title="Listos" tone="bg-emerald-50 ring-1 ring-emerald-200" count={1} cards={[
+                  <Column title="Listos" tone="bg-teal-50 ring-1 ring-teal-200" count={1} cards={[
                     { who: "#10 · Luis", what: "2 × Gringa de pastor", meta: "$110", tag: "Recoger" },
                   ]} />
                   <Column title="En camino" tone="bg-orange-50 ring-1 ring-orange-200" count={1} cards={[

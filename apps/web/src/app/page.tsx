@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 const H2 = "display text-4xl sm:text-6xl";
 const CARD = "reveal rounded-[2rem] bg-white p-6 ring-1 ring-ink/10 sm:p-7";
 const BTN_LIGHT =
-  "inline-flex min-h-12 items-center justify-center rounded-full bg-white px-7 py-3 text-base font-semibold text-night transition duration-150 ease-out hover:-translate-y-px hover:bg-emerald-50 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-night";
+  "inline-flex min-h-12 items-center justify-center rounded-full bg-white px-7 py-3 text-base font-semibold text-night transition duration-150 ease-out hover:-translate-y-px hover:bg-teal-50 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-night";
 const BTN_GLASS =
   "glass inline-flex min-h-12 items-center justify-center rounded-full px-7 py-3 text-base font-semibold text-white transition duration-150 ease-out hover:bg-white/15 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-white";
 const rise = (i: number) => ({ "--i": i }) as React.CSSProperties;
@@ -67,10 +67,10 @@ export default async function Landing() {
 
           <div className="mx-auto max-w-6xl px-5 pb-6 pt-14 text-center sm:px-6 lg:pt-20">
             <a href="#probar" className="rl-rise glass inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-white/90 transition duration-150 ease-out hover:bg-white/15 active:scale-[0.97]" style={rise(0)}>
-              <span className="rl-pulse h-2 w-2 rounded-full bg-emerald-400" aria-hidden /> Nuevo: pruébala aquí mismo, sin cuenta <span aria-hidden>→</span>
+              <span className="rl-pulse h-2 w-2 rounded-full bg-teal-400" aria-hidden /> Nuevo: pruébala aquí mismo, sin cuenta <span aria-hidden>→</span>
             </a>
             <h1 className="display rl-rise mx-auto mt-7 max-w-5xl text-[2.7rem] sm:text-7xl lg:text-[5.75rem]" style={rise(1)}>
-              Tu recepcionista con IA. <span className="text-emerald-300">Siempre disponible.</span>
+              Tu recepcionista con IA. <span className="text-teal-300">Siempre disponible.</span>
             </h1>
             <p className="rl-rise mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-white/75 sm:text-xl" style={rise(2)}>
               Jovia contesta a tus clientes por WhatsApp, resuelve sus dudas, <strong className="font-semibold text-white">agenda sus citas</strong> y les manda recordatorios. Tú atiendes a quien tienes enfrente; ella atiende al resto.
@@ -96,8 +96,8 @@ export default async function Landing() {
               </div>
 
               <div className="glass rl-pop mt-5 rounded-2xl p-4 text-[13px] text-white lg:absolute lg:-left-72 lg:top-24 lg:mt-0 lg:w-60" style={{ "--d": "2.2s" } as React.CSSProperties}>
-                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-emerald-300">
-                  <span className="rl-pulse h-2 w-2 rounded-full bg-emerald-400" aria-hidden /> Cita nueva
+                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-teal-300">
+                  <span className="rl-pulse h-2 w-2 rounded-full bg-teal-400" aria-hidden /> Cita nueva
                 </p>
                 <p className="mt-1.5 font-semibold">Laura Méndez · mañana 4:45 pm</p>
                 <p className="text-white/75">Corte y peinado con Karla</p>
@@ -126,7 +126,7 @@ export default async function Landing() {
           <div className="aurora-grid" />
           <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-20 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16 lg:py-28">
             <div>
-              <p className="glass inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium text-emerald-200">
+              <p className="glass inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium text-teal-200">
                 <Icon name="spark" className="h-4 w-4" /> Demostración en vivo
               </p>
               <h2 className="display mt-5 text-4xl sm:text-6xl">Pregúntale lo que le preguntaría tu cliente</h2>
@@ -158,7 +158,7 @@ export default async function Landing() {
               ["calendar", "Citas que se pierden", "Sin recordatorio, la gente olvida su cita. Cada hueco vacío en la agenda es ingreso que no regresa."],
             ].map(([icon, t, d]) => (
               <div key={t} className="reveal bg-paper p-7 sm:p-9">
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-night text-emerald-300">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-night text-teal-300">
                   <Icon name={icon as string} className="h-6 w-6" />
                 </span>
                 <h3 className="display mt-6 text-2xl">{t}</h3>
@@ -209,7 +209,7 @@ export default async function Landing() {
               ["3", "Ella atiende, tú decides", "Contesta, agenda y recuerda. Empieza en modo «copiloto» (tú apruebas cada respuesta) y pasa a automático cuando confíes en ella."],
             ].map(([n, t, d]) => (
               <li key={n} className="reveal aurora rounded-[2rem] p-7 sm:p-8">
-                <span className="display text-6xl text-emerald-300">{n}</span>
+                <span className="display text-6xl text-teal-300">{n}</span>
                 <h3 className="display mt-6 text-2xl">{t}</h3>
                 <p className="mt-3 text-[15px] leading-relaxed text-white/80">{d}</p>
               </li>
@@ -357,7 +357,7 @@ export default async function Landing() {
                     <a
                       href={signup}
                       className={`mt-7 inline-flex min-h-12 items-center justify-center rounded-full px-5 py-3 text-base font-semibold transition duration-150 ease-out active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
-                        featured ? "bg-white text-night hover:-translate-y-px hover:bg-emerald-50 focus-visible:ring-white focus-visible:ring-offset-night" : "text-teal-800 ring-1 ring-teal-700/40 hover:bg-teal-50 focus-visible:ring-teal-600"
+                        featured ? "bg-white text-night hover:-translate-y-px hover:bg-teal-50 focus-visible:ring-white focus-visible:ring-offset-night" : "text-teal-800 ring-1 ring-teal-700/40 hover:bg-teal-50 focus-visible:ring-teal-600"
                       }`}
                     >
                       Probar {TRIAL_DAYS} días gratis
@@ -417,7 +417,7 @@ const INDUSTRIES: Array<[string, string, string, string]> = [
   ["Gimnasios y estudios", "Reserva clases y clases muestra, y contesta horarios, cupos y membresías.", "dumbbell", "bg-sky-600"],
   ["Talleres automotrices", "Toma los datos del vehículo y la falla, y agenda la revisión sin llamadas perdidas.", "wrench", "bg-slate-600"],
   ["Despachos y servicios profesionales", "Agenda la primera asesoría y avisa al instante cuando hay un plazo que corre.", "briefcase", "bg-indigo-600"],
-  ["Escuelas, academias y talleres", "Agenda visitas y clases de prueba, y resuelve las dudas de siempre.", "book", "bg-emerald-600"],
+  ["Escuelas, academias y talleres", "Agenda visitas y clases de prueba, y resuelve las dudas de siempre.", "book", "bg-teal-600"],
   ["Restaurantes y taquerías", "Toma pedidos para recoger o a domicilio y reserva mesas por aforo.", "utensils", "bg-orange-600"],
 ];
 

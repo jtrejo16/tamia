@@ -124,10 +124,11 @@ export function PanelShell({ info, children }: { info: PanelInfo; children: Reac
     <PanelProvider value={info}>
       <div className="flex h-dvh flex-col lg:flex-row">
         {/* Barra lateral (escritorio) */}
-        <aside className="hidden w-64 shrink-0 flex-col bg-night bg-[radial-gradient(120%_55%_at_0%_0%,rgb(20_184_166/0.34),transparent_62%)] text-white lg:flex">
+        <aside className="hidden w-64 shrink-0 flex-col bg-night bg-[radial-gradient(120%_55%_at_0%_0%,rgb(74_143_206/0.34),transparent_62%)] text-white lg:flex">
           <div className="p-5">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-lg font-bold text-night">J</div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/jovia-mark.png" alt="" width={256} height={216} className="h-9 w-auto shrink-0" />
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-white">{info.tenantName}</p>
                 <p className="text-xs text-white/75">Jovia</p>
@@ -215,7 +216,7 @@ export function PanelShell({ info, children }: { info: PanelInfo; children: Reac
             const active = pathname.startsWith(item.href);
             const n = item.badge && counts ? (counts[item.badge] ?? 0) : 0;
             return (
-              <Link key={item.href} href={item.href} className={cx("relative flex min-h-14 min-w-[76px] flex-1 flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium transition-colors", active ? "text-emerald-300" : "text-white/80")}>
+              <Link key={item.href} href={item.href} className={cx("relative flex min-h-14 min-w-[76px] flex-1 flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium transition-colors", active ? "text-teal-300" : "text-white/80")}>
                 <Icon d={item.icon} />
                 {item.label}
                 {(n > 0 || item.badge === "setup") && (

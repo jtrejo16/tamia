@@ -117,7 +117,7 @@ export function DemoTester({ signupHref }: { signupHref: string }) {
       </div>
 
       <div className="mt-3 overflow-hidden rounded-3xl bg-white text-ink">
-        <div className="flex items-center gap-3 bg-[#0f766e] px-4 py-3 text-white">
+        <div className="flex items-center gap-3 bg-[#075e54] px-4 py-3 text-white">
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-teal-950 text-sm font-semibold text-white">{current.initials}</span>
           <div className="leading-tight">
             <p className="text-sm font-semibold">{current.name}</p>

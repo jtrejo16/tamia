@@ -13,8 +13,8 @@ export function AuthShell({ title, subtitle, children, footer }: { title: string
         <div className="aurora-grid" />
 
         <a href="/" className="flex min-h-11 w-fit items-center gap-2.5" aria-label="Jovia, inicio">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white font-display text-xl font-bold text-night">J</span>
-          <span className="display text-2xl">Jovia</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/jovia-logo.png" alt="Jovia" width={760} height={267} className="h-10 w-auto" />
         </a>
 
         <div className="mt-10 lg:mt-0">
@@ -25,7 +25,7 @@ export function AuthShell({ title, subtitle, children, footer }: { title: string
         {/* Avisos que flotan (solo escritorio): dan vida al panel sin competir con el formulario. */}
         <div className="mt-10 hidden gap-3 lg:grid lg:max-w-md" aria-hidden>
           {[
-            ["calendar", "text-emerald-300", "Cita nueva", "Laura Méndez · mañana 4:45 pm"],
+            ["calendar", "text-teal-300", "Cita nueva", "Laura Méndez · mañana 4:45 pm"],
             ["utensils", "text-amber-300", "Pedido nuevo", "#12 · 3 tacos al pastor · $103"],
             ["bell", "text-sky-300", "Recordatorio enviado", "«Te esperamos mañana a las 4:45 pm»"],
           ].map(([icon, tone, t, d], i) => (

@@ -92,11 +92,11 @@ export function Marquee({ children }: { children: ReactNode }) {
  */
 export function OrbitArt() {
   const nodes: Array<[string, number, string]> = [
-    ["chat", 0, "bg-emerald-400/90"],
+    ["chat", 0, "bg-teal-400/90"],
     ["calendar", 72, "bg-teal-400/90"],
     ["bell", 144, "bg-amber-300/90 !text-amber-950"],
     ["phone", 216, "bg-sky-400/90"],
-    ["shield", 288, "bg-emerald-300/90 !text-emerald-950"],
+    ["shield", 288, "bg-teal-300/90 !text-teal-950"],
   ];
   return (
     <div className="pointer-events-none absolute left-1/2 top-1/2 -z-10 aspect-square w-[min(150vw,860px)] -translate-x-1/2 -translate-y-1/2" aria-hidden>

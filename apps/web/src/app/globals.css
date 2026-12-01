@@ -21,13 +21,27 @@
 @theme {
   --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
   --font-display: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --color-paper: #fbfaf7;
-  --color-paper-2: #f2efe8;
-  --color-ink: #11110f;
-  --color-night: #04100e;
-  --color-deep: #0b3b38;
+  --color-paper: #f6f8fb;
+  --color-paper-2: #e9eff6;
+  --color-ink: #0e1623;
+  --color-night: #07111f;
+  --color-deep: #0f2f52;
   --color-chili: #c2410c;
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* Azul de la marca (logo #4A8FCE). Sustituye la paleta «teal» de Tailwind: todo lo que era teal ahora es azul de marca.
+     600 y 700 son los que llevan texto blanco encima (contraste >= 4.5:1). */
+  --color-teal-50: #f0f6fc;
+  --color-teal-100: #dbe9f8;
+  --color-teal-200: #bcd7f1;
+  --color-teal-300: #8dbbea;
+  --color-teal-400: #6aa4de;
+  --color-teal-500: #4a8fce;
+  --color-teal-600: #3a79b6;
+  --color-teal-700: #2f6198;
+  --color-teal-800: #274f7c;
+  --color-teal-900: #213f63;
+  --color-teal-950: #12263d;
 }
 
 /* Titulares equilibrados y parrafos sin palabra huerfana. */
@@ -127,7 +141,7 @@ p, li {
   height: 62vmax;
   top: -28vmax;
   left: -18vmax;
-  background: radial-gradient(circle at 35% 35%, rgb(20 184 166 / 0.85), transparent 62%);
+  background: radial-gradient(circle at 35% 35%, rgb(74 143 206 / 0.85), transparent 62%);
   animation: aurora-a 24s ease-in-out infinite alternate;
 }
 .aurora::after {
@@ -135,7 +149,7 @@ p, li {
   height: 66vmax;
   bottom: -38vmax;
   right: -22vmax;
-  background: radial-gradient(circle at 55% 55%, rgb(52 211 153 / 0.6), rgb(13 148 136 / 0.35) 40%, transparent 66%);
+  background: radial-gradient(circle at 55% 55%, rgb(106 164 222 / 0.55), rgb(47 97 152 / 0.4) 40%, transparent 66%);
   animation: aurora-b 30s ease-in-out infinite alternate;
 }
 .aurora > .aurora-c {
@@ -143,7 +157,7 @@ p, li {
   height: 34vmax;
   top: 8vmax;
   right: 8vmax;
-  background: radial-gradient(circle, rgb(251 191 36 / 0.32), transparent 66%);
+  background: radial-gradient(circle, rgb(141 187 234 / 0.3), transparent 66%);
   animation: aurora-c 26s ease-in-out infinite alternate;
 }
 /* Rejilla fina que se desvanece hacia los bordes: da textura sin competir con el texto. */
@@ -231,12 +245,12 @@ input {
 
 /* Superficies del navegador tematizadas con la paleta. */
 ::selection {
-  background: rgb(15 118 110 / 0.28);
+  background: rgb(74 143 206 / 0.3);
 }
 .rl a:focus-visible,
 .rl summary:focus-visible,
 .rl button:focus-visible,
 .rl input:focus-visible {
-  outline: 2px solid #5eead4;
+  outline: 2px solid #8dbbea;
   outline-offset: 3px;
 }
