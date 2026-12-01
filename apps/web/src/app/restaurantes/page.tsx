@@ -1,7 +1,24 @@
 import { PLANS, TRIAL_DAYS } from "@empleado/shared/plans";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Bubble, Check, Feature, IconBell, IconCalendar, IconChat, IconPhone, IconShield, IconUser, Pain, SectionTitle } from "@/components/landing-parts";
+import {
+  Alert,
+  AforoMeter,
+  AppFrame,
+  CallCard,
+  Column,
+  Cross,
+  Faq,
+  GHOST,
+  LandingFooter,
+  LandingHeader,
+  MenuLine,
+  PhoneChat,
+  PRIMARY,
+  Slots,
+  Tick,
+  ZonesTable,
+} from "@/components/restaurant-landing-parts";
 import { getValidSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -28,145 +45,217 @@ export default async function RestaurantsLanding() {
   const signup = (giro: string) => `/registro?giro=${giro}`;
 
   return (
-    <div className="min-h-full bg-white text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <a href="/" className="flex items-center gap-2.5" aria-label="Jovia, inicio">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-700 text-lg font-bold text-white">J</span>
-            <span className="text-lg font-semibold tracking-tight">Jovia</span>
-            <span className="hidden rounded-full bg-teal-100 px-2 py-0.5 text-xs font-semibold text-teal-900 sm:inline">Restaurantes</span>
-          </a>
-          <nav aria-label="Secciones" className="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex">
-            <a className="hover:text-teal-800" href="#que-hace">Qué hace</a>
-            <a className="hover:text-teal-800" href="#como-se-ve">Cómo se ve</a>
-            <a className="hover:text-teal-800" href="#giros">Tu giro</a>
-            <a className="hover:text-teal-800" href="#precio">Precio</a>
-            <a className="hover:text-teal-800" href="#preguntas">Preguntas</a>
-          </nav>
-          <div className="flex items-center gap-2 sm:gap-3">
-            <a href="/login" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Iniciar sesión</a>
-            <a href={signup("restaurante")} className="rounded-lg bg-teal-700 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2">
-              Probar gratis
-            </a>
-          </div>
-        </div>
-      </header>
+    <div className="rl min-h-full bg-paper pb-20 text-ink md:pb-0">
+      <LandingHeader
+        homeHref="/"
+        badge="Restaurantes"
+        login="/login"
+        signup={signup("restaurante")}
+        nav={[["#que-hace", "Qué hace"], ["#en-vivo", "Cómo se ve"], ["#giros", "Tu giro"], ["#precio", "Precio"], ["#preguntas", "Preguntas"]]}
+      />
 
       <main>
         {/* ------------------------------------------------------------ héroe */}
-        <section className="relative overflow-hidden bg-gradient-to-b from-teal-50 via-white to-white">
-          <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 pb-16 pt-12 sm:px-6 md:pt-20 lg:grid-cols-[1.05fr_0.95fr] lg:pb-24">
-            <div>
-              <p className="inline-flex items-center gap-2 rounded-full bg-teal-100/70 px-3 py-1 text-xs font-semibold text-teal-900">
-                <span className="h-1.5 w-1.5 rounded-full bg-teal-600" /> Para taquerías, pizzerías y restaurantes
-              </p>
-              <h1 className="mt-5 text-4xl font-semibold leading-[1.1] tracking-tight text-slate-900 sm:text-5xl">
-                Que ningún pedido se pierda <span className="text-teal-700">en la hora pico</span>
-              </h1>
-              <p className="mt-5 max-w-xl text-lg leading-relaxed text-slate-600">
-                Jovia contesta por WhatsApp, dice tu menú y tus precios, <strong className="font-semibold text-slate-800">toma pedidos</strong> para recoger o a domicilio y <strong className="font-semibold text-slate-800">reserva mesas</strong>. Tú ves todo en un tablero y tu equipo solo cocina.
-              </p>
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-                <a href={signup("restaurante")} className="inline-flex items-center justify-center rounded-xl bg-teal-700 px-6 py-3.5 text-base font-semibold text-white shadow-sm hover:bg-teal-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2">
-                  Prueba {TRIAL_DAYS} días gratis
-                </a>
-                <a href="#como-se-ve" className="inline-flex items-center justify-center rounded-xl px-5 py-3.5 text-base font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">
-                  Ver cómo se ve
-                </a>
-              </div>
-              <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-600">
-                {["Sin tarjeta para empezar", "Ya trae un menú de ejemplo", "Cancelas cuando quieras"].map((t) => (
-                  <li key={t} className="flex items-center gap-1.5"><Check /> {t}</li>
-                ))}
-              </ul>
+        <section className="mx-auto grid max-w-6xl items-center gap-14 px-5 pb-20 pt-12 sm:px-6 md:pt-16 lg:min-h-[calc(100svh-4rem)] lg:grid-cols-[1.1fr_0.9fr] lg:gap-10 lg:py-10">
+          <div>
+            <p className="rl-rise inline-flex items-center gap-2 text-sm font-semibold text-ink/70" style={{ "--i": 0 } as React.CSSProperties}>
+              <span className="h-px w-8 bg-chili" /> Para taquerías, pizzerías y restaurantes
+            </p>
+            <h1 className="rl-rise mt-5 font-display text-[2.6rem] font-semibold leading-[1.04] tracking-tight sm:text-6xl lg:text-[4.25rem]" style={{ "--i": 1 } as React.CSSProperties}>
+              Que ningún pedido se pierda <span className="text-teal-700">en la hora pico</span>
+            </h1>
+            <p className="rl-rise mt-6 max-w-xl text-lg leading-relaxed text-ink/70" style={{ "--i": 2 } as React.CSSProperties}>
+              Jovia contesta tu WhatsApp, dice el menú y los precios, <strong className="font-semibold text-ink">toma pedidos</strong> para recoger o a domicilio y <strong className="font-semibold text-ink">reserva mesas</strong>. Tú lo ves en un tablero; tu equipo solo cocina.
+            </p>
+            <div className="rl-rise mt-9 flex flex-col gap-3 sm:flex-row sm:items-center" style={{ "--i": 3 } as React.CSSProperties}>
+              <a href={signup("restaurante")} className={PRIMARY}>
+                Prueba {TRIAL_DAYS} días gratis
+              </a>
+              <a href="#en-vivo" className={GHOST}>
+                Ver el tablero
+              </a>
             </div>
+            <p className="rl-rise mt-5 text-sm text-ink/70" style={{ "--i": 4 } as React.CSSProperties}>
+              Sin tarjeta para empezar · ya trae un menú de ejemplo · cancelas cuando quieras
+            </p>
+          </div>
 
-            <div className="relative mx-auto w-full max-w-md" aria-label="Ejemplo de un pedido por WhatsApp con Jovia">
-              <div className="absolute -inset-4 -z-10 rounded-[2rem] bg-gradient-to-br from-teal-200/50 to-emerald-100/40 blur-2xl" />
-              <div className="overflow-hidden rounded-3xl bg-white shadow-xl ring-1 ring-slate-200">
-                <div className="flex items-center gap-3 bg-teal-700 px-4 py-3 text-white">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-sm font-semibold">T</span>
-                  <div className="leading-tight">
-                    <p className="text-sm font-semibold">Taquería Don Pepe</p>
-                    <p className="text-xs text-teal-100">asistente virtual · en línea</p>
-                  </div>
-                </div>
-                <div className="space-y-2.5 bg-[#efeae2] p-4 text-[13.5px] leading-snug">
-                  <Bubble who="in">Hola, quiero 3 de pastor y una horchata grande, para recoger</Bubble>
-                  <Bubble who="out">¡Hola! Te confirmo: <b>3 tacos al pastor</b> ($66) y <b>1 agua de horchata grande</b> ($37). Total <b>$103</b>, pagas al recoger. ¿Me das tu nombre?</Bubble>
-                  <Bubble who="in">Laura</Bubble>
-                  <Bubble who="out">Gracias, Laura. ¿Te lo confirmo así? Estará listo en unos 20 minutos.</Bubble>
-                  <Bubble who="in">Sí</Bubble>
-                  <Bubble who="out">¡Listo! Tu <b>pedido #12</b> quedó. Te aviso cuando esté listo para recoger. ✅</Bubble>
-                </div>
+          <div className="rl-rise relative pb-4" style={{ "--i": 3 } as React.CSSProperties} aria-label="Ejemplo de un pedido por WhatsApp con Jovia">
+            <div className="absolute inset-x-4 inset-y-10 -z-10 rounded-[3rem] bg-teal-700/10 blur-3xl" />
+            <PhoneChat />
+            <div className="rl-pop mx-auto mt-4 max-w-[330px] rounded-xl bg-white p-3.5 text-[13px] shadow-[0_20px_40px_-20px_rgb(27_26_23/0.45)] ring-1 ring-ink/10" style={{ "--d": "1.6s" } as React.CSSProperties}>
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-chili">
+                  <span className="rl-pulse h-2 w-2 rounded-full bg-chili" aria-hidden /> Pedido nuevo
+                </span>
+                <span className="text-xs text-ink/50">ahora</span>
               </div>
-              <p className="mt-3 text-center text-xs text-slate-500">Ejemplo ilustrativo de una conversación.</p>
+              <p className="mt-1.5 font-semibold">#12 · Laura · Recoger</p>
+              <p className="text-ink/70">3 × Taco al pastor, 1 × Horchata grande</p>
+              <p className="mt-0.5 font-semibold tabular-nums">$103</p>
             </div>
           </div>
         </section>
 
         {/* ------------------------------------------------------------ problema */}
-        <section className="border-y border-slate-200 bg-slate-50">
-          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-            <h2 className="mx-auto max-w-2xl text-center text-2xl font-semibold tracking-tight sm:text-3xl">
-              En la hora pico, el teléfono suena y el WhatsApp se llena
-            </h2>
-            <div className="mt-10 grid gap-5 sm:grid-cols-3">
-              <Pain title="Mensajes que nadie alcanza a contestar" text="Mientras se cocina no se puede escribir. El cliente que no recibe respuesta pide en otro lado." />
-              <Pain title="Pedidos mal anotados" text="Un «sin cebolla» que se pierde, una dirección incompleta o un total mal sumado terminan en un pedido equivocado." />
-              <Pain title="Siempre las mismas preguntas" text="¿Qué tienen?, ¿cuánto cuesta?, ¿hasta qué hora abren?, ¿mandan a mi colonia? Cada una le quita tiempo a tu equipo." />
+        <section className="bg-deep text-white">
+          <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-6 lg:min-h-[70svh] lg:grid-cols-[0.8fr_1.2fr] lg:items-center lg:gap-16">
+            <div>
+              <h2 className="mt-3 font-display text-3xl font-semibold leading-tight tracking-tight sm:text-5xl">
+                El teléfono suena y el WhatsApp se llena
+              </h2>
             </div>
+            <ol className="divide-y divide-white/15">
+              {[
+                ["Mensajes que nadie alcanza a contestar", "Mientras se cocina no se puede escribir. El cliente que no recibe respuesta pide en otro lado."],
+                ["Pedidos mal anotados", "Un «sin cebolla» que se pierde, una dirección incompleta o un total mal sumado terminan en un pedido equivocado."],
+                ["Siempre las mismas preguntas", "¿Qué tienen?, ¿cuánto cuesta?, ¿hasta qué hora abren?, ¿mandan a mi colonia? Cada una le quita tiempo a tu equipo."],
+              ].map(([t, d]) => (
+                <li key={t} className="py-6 first:pt-0 last:pb-0">
+                  <h3 className="font-display text-xl font-semibold sm:text-2xl">{t}</h3>
+                  <p className="mt-1.5 max-w-xl leading-relaxed text-teal-50/80">{d}</p>
+                </li>
+              ))}
+            </ol>
           </div>
         </section>
 
         {/* ------------------------------------------------------------ qué hace */}
-        <section id="que-hace" className="scroll-mt-20 mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
-          <SectionTitle kicker="Qué hace" title="Atiende al cliente de principio a fin, y a ti solo te avisa lo importante" />
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            <Feature icon={<IconChat />} title="Contesta con tu menú real" text="Platillos, precios, ingredientes y extras salen de tu menú. Lo que se acabó lo marcas como agotado en un clic y deja de ofrecerlo. No inventa platillos ni promociones." />
-            <Feature icon={<IconBell />} title="Toma pedidos para recoger" text="Entiende «tres de pastor sin cebolla», pregunta lo que falta (tamaño, tortilla…), repite el pedido con el total y lo crea solo cuando el cliente confirma. El total lo calcula el sistema, no la IA." />
-            <Feature icon={<IconUser />} title="Pedidos a domicilio por zonas" text="Tú defines las colonias que cubres y el costo de envío de cada una, con pedido mínimo y envío gratis desde cierto monto. Si el cliente es de otra zona, se lo dice y le ofrece pasar a recoger." />
-            <Feature icon={<IconCalendar />} title="Reserva mesas por aforo" text="Tú dices cuántas personas caben a la vez y cuánto dura una mesa. Solo ofrece horas con lugar real, respeta tu horario y no se pasa del aforo." />
-            <Feature icon={<IconPhone />} title="Contesta el teléfono" tag="Complemento" text="Una voz con acento mexicano atiende llamadas, dice el menú y puede tomar pedidos y reservaciones, con la misma confirmación que por WhatsApp. Se contrata aparte; pregúntanos." />
-            <Feature icon={<IconShield />} title="Sabe cuándo pasarte al cliente" text="Alergias, quejas, reembolsos, eventos o pedidos muy grandes: no improvisa, te avisa y te deja un resumen. Puedes empezar en modo «copiloto» y aprobar cada respuesta." />
+        <section id="que-hace" className="mx-auto max-w-6xl scroll-mt-16 px-5 py-20 sm:px-6 lg:py-24">
+          <div className="max-w-2xl">
+            <h2 className="mt-3 font-display text-3xl font-semibold leading-tight tracking-tight sm:text-5xl">
+              Atiende al cliente de principio a fin; a ti solo te avisa lo importante
+            </h2>
+          </div>
+
+          <div className="mt-12 grid gap-5 lg:grid-cols-6">
+            {/* menu */}
+            <article className="group rounded-3xl bg-white p-6 ring-1 ring-ink/10 lg:col-span-3">
+              <h3 className="font-display text-2xl font-semibold">Contesta con tu menú real</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-ink/70">
+                Platillos, precios, ingredientes y extras salen de tu menú. Lo que se acabó lo marcas como agotado en un clic y deja de ofrecerlo. No inventa platillos ni promociones.
+              </p>
+              <div className="mt-5 divide-y divide-ink/10 rounded-xl bg-paper px-4 ring-1 ring-ink/10">
+                <MenuLine name="Taco al pastor" note="Tortilla de maíz o harina · con piña" price="$22" />
+                <MenuLine name="Gringa de pastor" note="Harina, queso, carne" price="$55" />
+                <MenuLine name="Taco de suadero" note="Maíz" price="$26" soldOut />
+              </div>
+            </article>
+
+            {/* pedidos */}
+            <article className="rounded-3xl bg-white p-6 ring-1 ring-ink/10 lg:col-span-3">
+              <h3 className="font-display text-2xl font-semibold">Toma pedidos para recoger</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-ink/70">
+                Entiende «tres de pastor sin cebolla», pregunta lo que falta (tamaño, tortilla…), repite el pedido con el total y lo crea solo cuando el cliente confirma. El total lo calcula el sistema, no la IA.
+              </p>
+              <div className="mt-5 space-y-2 rounded-xl bg-paper p-4 text-[13px] ring-1 ring-ink/10">
+                <div className="flex justify-between"><span>3 × Taco al pastor <span className="text-ink/50">(harina, sin cebolla)</span></span><span className="tabular-nums">$66</span></div>
+                <div className="flex justify-between"><span>1 × Agua de horchata grande</span><span className="tabular-nums">$37</span></div>
+                <div className="flex justify-between border-t border-ink/15 pt-2 font-semibold"><span>Total · pagas al recoger</span><span className="tabular-nums">$103</span></div>
+              </div>
+            </article>
+
+            {/* domicilio */}
+            <article className="rounded-3xl bg-white p-6 ring-1 ring-ink/10 lg:col-span-2">
+              <h3 className="font-display text-2xl font-semibold">Domicilio por zonas</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-ink/70">
+                Tú defines las colonias que cubres y el envío de cada una, con pedido mínimo y envío gratis desde cierto monto. Si el cliente es de otra zona, se lo dice y le ofrece pasar a recoger.
+              </p>
+              <div className="mt-5">
+                <ZonesTable rows={[["Centro", "$30", "$100"], ["Jardines", "$40", "$120"], ["Las Palmas", "$50", "$150"]]} />
+              </div>
+            </article>
+
+            {/* reservaciones */}
+            <article className="rounded-3xl bg-white p-6 ring-1 ring-ink/10 lg:col-span-2">
+              <h3 className="font-display text-2xl font-semibold">Reserva mesas por aforo</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-ink/70">
+                Tú dices cuántas personas caben a la vez y cuánto dura una mesa. Solo ofrece horas con lugar real y respeta tu horario.
+              </p>
+              <div className="mt-5 space-y-4">
+                <Slots slots={[["14:00", true], ["14:30", true], ["15:00", false], ["15:30", false], ["16:00", true]]} />
+                <AforoMeter label="Hoy, 15:00" used={36} capacity={40} />
+              </div>
+            </article>
+
+            {/* escalacion */}
+            <article className="rounded-3xl bg-white p-6 ring-1 ring-ink/10 lg:col-span-2">
+              <h3 className="font-display text-2xl font-semibold">Sabe cuándo pasarte al cliente</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-ink/70">
+                Alergias, quejas, reembolsos, eventos o pedidos muy grandes: no improvisa, te avisa y te deja un resumen. Puedes empezar en modo «copiloto» y aprobar cada respuesta.
+              </p>
+              <div className="mt-5">
+                <Alert title="Un cliente pregunta por alergia a cacahuate" text="Pasó la conversación a tu equipo y dejó el resumen del pedido." />
+              </div>
+            </article>
+
+            {/* telefono */}
+            <article className="grid gap-6 rounded-3xl bg-deep p-6 text-white sm:grid-cols-2 sm:items-center lg:col-span-6 lg:p-8">
+              <div>
+                <span className="rounded-full bg-amber-300 px-2.5 py-0.5 text-xs font-semibold text-amber-950">Complemento</span>
+                <h3 className="mt-3 font-display text-2xl font-semibold sm:text-3xl">También contesta el teléfono</h3>
+                <p className="mt-2 leading-relaxed text-teal-50/80">
+                  Una voz con acento mexicano atiende llamadas, dice el menú y puede tomar pedidos y reservaciones, con la misma confirmación que por WhatsApp. Se contrata aparte; pregúntanos.
+                </p>
+              </div>
+              <CallCard />
+            </article>
           </div>
         </section>
 
         {/* ------------------------------------------------------------ cómo se ve */}
-        <section id="como-se-ve" className="scroll-mt-20 bg-slate-50">
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
-            <SectionTitle kicker="Cómo se ve" title="Tus pedidos y reservaciones, en un tablero que se actualiza solo" />
-            <p className="mx-auto mt-3 max-w-2xl text-center text-slate-600">
-              Cada pedido llega con su cliente, lo que pidió, las notas de cada platillo y el total. Avanzas su estado con un botón y al cliente le llega el aviso. Si prefieres, también te llega un correo por cada pedido nuevo.
-            </p>
-            <div className="mt-10 grid gap-4 md:grid-cols-3" aria-label="Ejemplo ilustrativo del tablero de pedidos">
-              {[
-                ["Nuevos", "bg-amber-50 ring-amber-300", [["#12 · Laura", "3 × Taco al pastor (harina)", "Sin cebolla · $103 · Recoger"], ["#13 · Carlos", "1 × Alambre de res", "A domicilio · col. Centro · $140"]]],
-                ["Preparando", "bg-sky-50 ring-sky-300", [["#11 · Ana", "5 × Taco de suadero", "$130 · Recoger"]]],
-                ["Listos", "bg-green-50 ring-green-300", [["#10 · Luis", "2 × Gringa de pastor", "$110 · Recoger"]]],
-              ].map(([title, tone, cards]) => (
-                <div key={title as string} className={`space-y-3 rounded-2xl p-3 ring-1 ${tone as string}`}>
-                  <p className="text-sm font-semibold text-slate-800">{title as string}</p>
-                  {(cards as string[][]).map(([who, what, meta]) => (
-                    <div key={who} className="space-y-1 rounded-xl bg-white p-3 text-sm shadow-sm ring-1 ring-slate-200">
-                      <p className="font-semibold text-slate-900">{who}</p>
-                      <p className="text-slate-700">{what}</p>
-                      <p className="text-xs text-slate-500">{meta}</p>
-                    </div>
-                  ))}
-                </div>
-              ))}
+        <section id="en-vivo" className="scroll-mt-16 bg-paper-2">
+          <div className="mx-auto max-w-6xl px-5 py-20 sm:px-6 lg:py-24">
+            <div className="grid gap-6 lg:grid-cols-[1fr_1fr] lg:items-end">
+              <div>
+                <h2 className="mt-3 font-display text-3xl font-semibold leading-tight tracking-tight sm:text-5xl">
+                  Tus pedidos y reservaciones, en un tablero que se actualiza solo
+                </h2>
+              </div>
+              <p className="leading-relaxed text-ink/70">
+                Cada pedido llega con su cliente, lo que pidió, las notas de cada platillo y el total. Avanzas su estado con un botón y al cliente le llega el aviso. Si prefieres, también te llega un correo por cada pedido nuevo. Los nombres, pedidos y precios de esta página son de ejemplo.
+              </p>
             </div>
-            <p className="mt-4 text-center text-xs text-slate-500">Ilustración del tablero. Los datos son de ejemplo.</p>
-            <div className="mx-auto mt-10 grid max-w-4xl gap-4 sm:grid-cols-3">
+
+            <AppFrame title="jovia.mx · Pedidos" className="mt-10">
+              <div className="grid gap-4 p-4 lg:grid-cols-[1fr_17rem]">
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <Column title="Nuevos" tone="bg-amber-50 ring-1 ring-amber-200" count={2} pulse cards={[
+                    { who: "#12 · Laura", what: "3 × Taco al pastor, 1 × Horchata", meta: "Sin cebolla · $103", tag: "Recoger" },
+                    { who: "#13 · Carlos", what: "1 × Alambre de res", meta: "col. Centro · $140", tag: "Domicilio" },
+                  ]} />
+                  <Column title="Preparando" tone="bg-sky-50 ring-1 ring-sky-200" count={1} cards={[
+                    { who: "#11 · Ana", what: "5 × Taco de suadero", meta: "$130", tag: "Recoger" },
+                  ]} />
+                  <Column title="Listos" tone="bg-emerald-50 ring-1 ring-emerald-200" count={1} cards={[
+                    { who: "#10 · Luis", what: "2 × Gringa de pastor", meta: "$110", tag: "Recoger" },
+                  ]} />
+                  <Column title="En camino" tone="bg-orange-50 ring-1 ring-orange-200" count={1} cards={[
+                    { who: "#9 · Marta", what: "1 × Orden de pastor", meta: "col. Jardines · $210", tag: "Domicilio" },
+                  ]} />
+                </div>
+                <aside className="rounded-xl bg-paper p-4 ring-1 ring-ink/10">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink/55">Agenda del día</p>
+                  <p className="mt-2 font-display text-3xl font-semibold tabular-nums">8 <span className="text-base font-normal text-ink/70">reservaciones</span></p>
+                  <p className="text-sm text-ink/70">31 comensales</p>
+                  <div className="mt-5 space-y-4">
+                    <AforoMeter label="14:00" used={18} capacity={40} />
+                    <AforoMeter label="15:00" used={36} capacity={40} />
+                    <AforoMeter label="21:00" used={12} capacity={40} />
+                  </div>
+                </aside>
+              </div>
+            </AppFrame>
+
+            <div className="mx-auto mt-8 grid gap-4 sm:grid-cols-3">
               {[
-                ["Agenda del día", "Las reservaciones de hoy, los comensales y qué tan lleno va el restaurante contra tu aforo."],
                 ["Avisos al cliente", "Cuando su pedido está listo o va en camino, o si cancelas algo, le llega el mensaje."],
-                ["Primeros pasos", "Una lista con tu avance te dice qué falta para quedar listo: menú, horario, WhatsApp y avisos."],
+                ["Pausa en un clic", "Si estás saturado, pausas los pedidos y el asistente avisa. También respeta tu horario."],
+                ["Primeros pasos", "Una lista con tu avance te dice qué falta: menú, horario, WhatsApp y avisos."],
               ].map(([t, d]) => (
-                <div key={t} className="rounded-xl bg-white p-4 ring-1 ring-slate-200">
-                  <p className="font-semibold text-slate-900">{t}</p>
-                  <p className="mt-1 text-sm leading-relaxed text-slate-600">{d}</p>
+                <div key={t} className="border-t-2 border-ink pt-3">
+                  <p className="font-semibold">{t}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-ink/70">{d}</p>
                 </div>
               ))}
             </div>
@@ -174,21 +263,33 @@ export default async function RestaurantsLanding() {
         </section>
 
         {/* ------------------------------------------------------------ giros */}
-        <section id="giros" className="scroll-mt-20 mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
-          <SectionTitle kicker="Elige tu giro" title="Arranca con un menú de ejemplo y cámbialo por el tuyo" />
-          <p className="mx-auto mt-3 max-w-2xl text-center text-slate-600">
-            Al registrarte tu negocio ya trae un menú de ejemplo con modificadores (tortilla, tamaño, extras…). Solo cambias platillos y precios, o importas el tuyo desde una hoja de Excel.
-          </p>
-          <div className="mt-10 grid gap-5 md:grid-cols-3">
+        <section id="giros" className="mx-auto max-w-6xl scroll-mt-16 px-5 py-20 sm:px-6 lg:py-24">
+          <div className="max-w-2xl">
+            <h2 className="mt-3 font-display text-3xl font-semibold leading-tight tracking-tight sm:text-5xl">
+              Arranca con un menú de ejemplo y cámbialo por el tuyo
+            </h2>
+            <p className="mt-4 leading-relaxed text-ink/70">
+              Al registrarte tu negocio ya trae un menú con modificadores (tortilla, tamaño, extras…). Solo cambias platillos y precios, o importas el tuyo desde una hoja de Excel.
+            </p>
+          </div>
+          <div className="mt-12 grid gap-5 md:grid-cols-3">
             {[
-              ["taqueria", "Taquerías", "Tacos por pieza con tortilla y extras, órdenes, especialidades y bebidas con tamaño."],
-              ["pizzeria", "Pizzerías", "Pizzas con tamaño obligatorio, orilla y extras, complementos, bebidas y postres."],
-              ["restaurante", "Restaurantes, fondas y cafeterías", "Entradas, platos fuertes con guarnición, bebidas y postres."],
-            ].map(([id, name, text]) => (
-              <div key={id} className="flex flex-col rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-                <h3 className="text-lg font-semibold text-slate-900">{name}</h3>
-                <p className="mt-2 flex-1 text-[15px] leading-relaxed text-slate-600">{text}</p>
-                <a href={signup(id as string)} className="mt-5 inline-flex justify-center rounded-xl px-5 py-3 text-sm font-semibold text-teal-800 ring-1 ring-teal-700/40 hover:bg-teal-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2">
+              ["taqueria", "Taquerías", "Tacos por pieza con tortilla y extras, órdenes, especialidades y bebidas con tamaño.", [["Taco al pastor", "$22"], ["Alambre de res", "$110"], ["Agua de horchata", "$28"]]],
+              ["pizzeria", "Pizzerías", "Pizzas con tamaño obligatorio, orilla y extras, complementos, bebidas y postres.", [["Pizza pepperoni grande", "$210"], ["Orilla de queso", "+$30"], ["Refresco 2 L", "$45"]]],
+              ["restaurante", "Restaurantes, fondas y cafeterías", "Entradas, platos fuertes con guarnición, bebidas y postres.", [["Enchiladas suizas", "$135"], ["Sopa del día", "$60"], ["Café americano", "$38"]]],
+            ].map(([id, name, text, items]) => (
+              <div key={id as string} className="group flex flex-col rounded-3xl bg-white p-6 ring-1 ring-ink/10">
+                <h3 className="font-display text-2xl font-semibold">{name as string}</h3>
+                <p className="mt-2 text-[15px] leading-relaxed text-ink/70">{text as string}</p>
+                <dl className="mt-5 flex-1 divide-y divide-dashed divide-ink/20 text-[14px]">
+                  {(items as string[][]).map(([n, p]) => (
+                    <div key={n} className="flex justify-between py-2">
+                      <dt>{n}</dt>
+                      <dd className="font-semibold tabular-nums">{p}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <a href={signup(id as string)} className="mt-6 inline-flex min-h-12 items-center justify-center rounded-xl px-5 py-3 text-base font-semibold text-teal-800 ring-1 ring-teal-700/40 transition duration-150 ease-out hover:bg-teal-50 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2">
                   Probar como {(name as string).split(",")[0]!.replace(/s$/, "").toLowerCase()}
                 </a>
               </div>
@@ -197,19 +298,23 @@ export default async function RestaurantsLanding() {
         </section>
 
         {/* ------------------------------------------------------------ cómo empezar */}
-        <section className="border-y border-slate-200 bg-slate-50">
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
-            <SectionTitle kicker="Cómo empezar" title="Del registro a tus primeros pedidos, en tres pasos" />
-            <ol className="mt-12 grid gap-6 md:grid-cols-3">
+        <section className="border-y border-ink/10 bg-paper-2">
+          <div className="mx-auto max-w-6xl px-5 py-20 sm:px-6 lg:py-24">
+            <div className="max-w-2xl">
+              <h2 className="mt-3 font-display text-3xl font-semibold leading-tight tracking-tight sm:text-5xl">
+                Del registro a tus primeros pedidos, en tres pasos
+              </h2>
+            </div>
+            <ol className="mt-12 grid gap-10 md:grid-cols-3 md:gap-8">
               {[
                 ["1", "Crea tu cuenta", `Elige tu giro y registra tu negocio en un minuto. Tienes ${TRIAL_DAYS} días de prueba sin tarjeta. Revisamos cada cuenta nueva y la activamos, normalmente el mismo día hábil.`],
                 ["2", "Ajusta tu menú", "Cambia el menú de ejemplo por el tuyo (o importa una hoja de Excel), define tu horario, tus zonas de entrega y si quieres reservaciones."],
                 ["3", "Conecta tu WhatsApp", "Conectas el número de WhatsApp Business de tu negocio. Empieza en «copiloto» (tú apruebas) y pasa a automático cuando confíes."],
               ].map(([n, t, d]) => (
-                <li key={n} className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-700 text-base font-semibold text-white">{n}</span>
-                  <h3 className="mt-4 text-lg font-semibold">{t}</h3>
-                  <p className="mt-2 text-[15px] leading-relaxed text-slate-600">{d}</p>
+                <li key={n} className="border-t-2 border-ink pt-5">
+                  <span className="font-display text-3xl font-semibold leading-none text-teal-700 sm:text-4xl">{n}</span>
+                  <h3 className="mt-4 text-xl font-semibold">{t}</h3>
+                  <p className="mt-2 text-[15px] leading-relaxed text-ink/70">{d}</p>
                 </li>
               ))}
             </ol>
@@ -217,93 +322,97 @@ export default async function RestaurantsLanding() {
         </section>
 
         {/* ------------------------------------------------------------ honestidad */}
-        <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
-          <div className="grid items-start gap-10 lg:grid-cols-2">
+        <section className="mx-auto max-w-6xl px-5 py-20 sm:px-6 lg:py-24">
+          <div className="grid items-start gap-12 lg:grid-cols-[0.85fr_1.15fr]">
             <div>
-              <SectionTitle kicker="Con transparencia" title="Lo que Jovia es, y lo que todavía no es" align="left" />
-              <p className="mt-5 text-[15px] leading-relaxed text-slate-600">
+              <h2 className="mt-3 font-display text-3xl font-semibold leading-tight tracking-tight sm:text-5xl">Lo que Jovia es, y lo que todavía no es</h2>
+              <p className="mt-5 leading-relaxed text-ink/70">
                 Jovia es tu recepción por WhatsApp: toma el pedido y la reservación y se los pasa a tu equipo. No sustituye a tu cocina ni a tu caja.
               </p>
             </div>
-            <ul className="space-y-3">
-              {[
-                ["No cobra en línea", "El pago es al recoger o al recibir (efectivo, tarjeta o transferencia, según lo que aceptes). No hay pagos con tarjeta dentro del chat."],
-                ["No es un punto de venta", "No lleva tu caja, tu inventario ni imprime comandas, y no hace facturas. El tablero es para atender los pedidos que entran por Jovia."],
-                ["No reparte ni rastrea", "Marcas el pedido «en camino» y el cliente recibe el aviso, pero no hay mapa ni seguimiento en vivo del repartidor."],
-                ["Las zonas son por colonia", "Cubres las colonias que des de alta con su costo de envío; no calcula distancias."],
-                ["Reserva por aforo, no por mesa", "Cuida que no pases tu capacidad; no asigna mesas ni lleva un plano del salón."],
-              ].map(([t, d]) => (
-                <li key={t} className="rounded-xl bg-white p-4 ring-1 ring-slate-200">
-                  <p className="font-semibold text-slate-900">{t}</p>
-                  <p className="mt-0.5 text-sm leading-relaxed text-slate-600">{d}</p>
-                </li>
-              ))}
-            </ul>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div className="rounded-3xl bg-white p-6 ring-1 ring-ink/10">
+                <p className="font-semibold">Sí hace</p>
+                <ul className="mt-4 space-y-3 text-[15px] text-ink/80">
+                  {["Contesta con tu menú y tus precios", "Toma pedidos y reservaciones con confirmación", "Avisa al cliente cuando su pedido está listo", "Te pasa lo que no debe decidir una IA"].map((t) => (
+                    <li key={t} className="flex gap-2.5"><Tick /> {t}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="rounded-3xl bg-white p-6 ring-1 ring-ink/10">
+                <p className="font-semibold">Todavía no hace</p>
+                <ul className="mt-4 space-y-3 text-[15px] text-ink/80">
+                  {[
+                    "Cobrar en línea: el pago es al recoger o al recibir",
+                    "Llevar tu caja, inventario ni facturas: no es punto de venta",
+                    "Rastrear al repartidor: marcas «en camino» y avisa, sin mapa",
+                    "Calcular distancias: las zonas son por colonia",
+                    "Asignar mesas: reserva por aforo, sin plano del salón",
+                  ].map((t) => (
+                    <li key={t} className="flex gap-2.5"><Cross /> {t}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
           </div>
         </section>
 
         {/* ------------------------------------------------------------ precio */}
-        <section id="precio" className="scroll-mt-20 bg-gradient-to-b from-slate-50 to-white">
-          <div className="mx-auto max-w-3xl px-4 py-16 text-center sm:px-6 lg:py-20">
-            <SectionTitle kicker="Precio" title={`Desde $${basic.priceMxn.toLocaleString("es-MX")} pesos al mes`} />
-            <p className="mx-auto mt-3 max-w-xl text-slate-600">
-              {TRIAL_DAYS} días de prueba sin tarjeta, sin plazo forzoso. Hay planes con mejor redacción de la IA y soporte prioritario; los ves al crear tu cuenta. Precios en pesos mexicanos al mes, IVA incluido.
-            </p>
-            <div className="mx-auto mt-8 max-w-2xl rounded-xl bg-white p-5 text-left text-sm leading-relaxed text-slate-600 ring-1 ring-slate-200">
-              <p className="font-semibold text-slate-800">Lo que se paga aparte, con transparencia</p>
-              <ul className="mt-2 list-disc space-y-1 pl-5">
-                <li><b>Mensajes de WhatsApp:</b> Meta cobra directamente a tu cuenta algunos mensajes. Las primeras 1,000 respuestas al mes por número son gratis; después, centavos por mensaje. Necesitas un método de pago en tu cuenta de Meta.</li>
-                <li><b>Llamadas con IA:</b> se contratan como complemento, por minutos.</li>
+        <section id="precio" className="scroll-mt-16 bg-paper-2">
+          <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-6 lg:grid-cols-[1fr_1fr] lg:items-center lg:py-24">
+            <div>
+              <h2 className="mt-3 font-display text-3xl font-semibold leading-tight tracking-tight sm:text-5xl">
+                Desde <span className="text-teal-700">${basic.priceMxn.toLocaleString("es-MX")}</span> pesos al mes
+              </h2>
+              <p className="mt-4 max-w-md leading-relaxed text-ink/70">
+                {TRIAL_DAYS} días de prueba sin tarjeta y sin plazo forzoso. Hay planes con mejor redacción de la IA y soporte prioritario; los ves al crear tu cuenta. Precios en pesos mexicanos al mes, IVA incluido.
+              </p>
+              <a href={signup("restaurante")} className={`${PRIMARY} mt-8`}>
+                Probar {TRIAL_DAYS} días gratis
+              </a>
+            </div>
+            <div className="rounded-3xl bg-white p-6 text-sm leading-relaxed text-ink/70 ring-1 ring-ink/10 sm:p-8">
+              <p className="text-base font-semibold text-ink">Lo que se paga aparte, con transparencia</p>
+              <ul className="mt-3 space-y-3">
+                <li><b className="text-ink">Mensajes de WhatsApp:</b> Meta cobra directamente a tu cuenta algunos mensajes. Las primeras 1,000 respuestas al mes por número son gratis; después, centavos por mensaje. Necesitas un método de pago en tu cuenta de Meta.</li>
+                <li><b className="text-ink">Llamadas con IA:</b> se contratan como complemento, por minutos.</li>
               </ul>
             </div>
-            <a href={signup("restaurante")} className="mt-8 inline-flex rounded-xl bg-teal-700 px-6 py-3.5 text-base font-semibold text-white shadow-sm hover:bg-teal-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2">
-              Probar {TRIAL_DAYS} días gratis
-            </a>
           </div>
         </section>
 
         {/* ------------------------------------------------------------ preguntas */}
-        <section id="preguntas" className="scroll-mt-20 mx-auto max-w-3xl px-4 py-16 sm:px-6 lg:py-20">
-          <SectionTitle kicker="Preguntas frecuentes" title="Lo que casi todos los restaurantes preguntan" />
-          <div className="mt-10 divide-y divide-slate-200 rounded-2xl bg-white ring-1 ring-slate-200">
-            {FAQ.map(([q, a]) => (
-              <details key={q} className="group px-5 py-4 [&_summary::-webkit-details-marker]:hidden">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[15px] font-semibold text-slate-900">
-                  {q}
-                  <span aria-hidden className="shrink-0 text-xl leading-none text-teal-700 transition-transform group-open:rotate-45">+</span>
-                </summary>
-                <p className="mt-3 text-[15px] leading-relaxed text-slate-600">{a}</p>
-              </details>
-            ))}
+        <section id="preguntas" className="mx-auto max-w-3xl scroll-mt-16 px-5 py-20 sm:px-6 lg:py-24">
+          <div className="text-center">
+            <h2 className="mt-3 font-display text-3xl font-semibold leading-tight tracking-tight sm:text-5xl">Lo que casi todos los restaurantes preguntan</h2>
+          </div>
+          <div className="mt-10">
+            <Faq items={FAQ} />
           </div>
         </section>
 
         {/* ------------------------------------------------------------ cierre */}
-        <section className="px-4 pb-16 sm:px-6 lg:pb-24">
-          <div className="mx-auto max-w-5xl overflow-hidden rounded-3xl bg-gradient-to-br from-teal-700 to-teal-900 px-6 py-14 text-center text-white shadow-lg sm:px-12">
-            <h2 className="text-2xl font-semibold tracking-tight sm:text-4xl">Que tu equipo cocine y Jovia conteste</h2>
-            <p className="mx-auto mt-4 max-w-xl text-teal-50">Crea tu cuenta en un minuto y prueba Jovia {TRIAL_DAYS} días, sin dar tarjeta.</p>
-            <a href={signup("restaurante")} className="mt-8 inline-flex rounded-xl bg-white px-7 py-3.5 text-base font-semibold text-teal-900 shadow-sm hover:bg-teal-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-teal-800">
+        <section className="bg-deep text-white">
+          <div className="mx-auto max-w-4xl px-5 py-24 text-center sm:px-6 lg:py-32">
+            <h2 className="font-display text-4xl font-semibold leading-[1.05] tracking-tight sm:text-6xl">Que tu equipo cocine y Jovia conteste</h2>
+            <p className="mx-auto mt-5 max-w-xl text-lg text-teal-50/80">Crea tu cuenta en un minuto y prueba Jovia {TRIAL_DAYS} días, sin dar tarjeta.</p>
+            <a href={signup("restaurante")} className="mt-9 inline-flex min-h-12 items-center justify-center rounded-xl bg-white px-7 py-3 text-base font-semibold text-deep transition duration-150 ease-out hover:-translate-y-px hover:bg-teal-50 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-deep">
               Crear mi cuenta gratis
             </a>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-slate-200 bg-slate-50">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-8 text-sm text-slate-500 sm:flex-row sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-700 text-sm font-bold text-white">J</span>
-            <span>© {new Date().getFullYear()} Jovia · México</span>
-          </div>
-          <nav aria-label="Pie de página" className="flex flex-wrap justify-center gap-x-6 gap-y-2">
-            <a className="hover:text-teal-800" href="/">Jovia para otros negocios</a>
-            <a className="hover:text-teal-800" href="/privacidad">Aviso de privacidad</a>
-            <a className="hover:text-teal-800" href="/terminos">Condiciones del servicio</a>
-            <a className="hover:text-teal-800" href="/login">Iniciar sesión</a>
-          </nav>
-        </div>
-      </footer>
+      <LandingFooter
+        links={[["/", "Jovia para otros negocios"], ["/privacidad", "Aviso de privacidad"], ["/terminos", "Condiciones del servicio"], ["/login", "Iniciar sesión"]]}
+      />
+
+      {/* Barra de accion en celular */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink/10 bg-paper/95 p-3 backdrop-blur md:hidden">
+        <a href={signup("restaurante")} className={`${PRIMARY} w-full`}>
+          Prueba {TRIAL_DAYS} días gratis
+        </a>
+      </div>
     </div>
   );
 }
@@ -320,4 +429,3 @@ const FAQ: Array<[string, string]> = [
   ["¿Mis clientes sabrán que hablan con una IA?", "Sí. Se presenta como asistente virtual en su primer mensaje. Nunca finge ser una persona."],
   ["¿Puedo cancelar cuando quiera?", "Sí, sin plazo forzoso. Si cancelas, conservas el acceso hasta el final del periodo que ya pagaste."],
 ];
-

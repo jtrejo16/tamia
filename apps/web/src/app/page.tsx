@@ -1,7 +1,7 @@
 import { PLANS, PLAN_IDS, TRIAL_DAYS } from "@empleado/shared/plans";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Bubble, Check, Feature, IconBell, IconCalendar, IconChart, IconChat, IconFacebook, IconPhone, IconShield, IconSync, IconUser, Pain, SectionTitle } from "@/components/landing-parts";
+import { Alert, CallCard, Faq, GHOST, LandingFooter, LandingHeader, Msg, PhoneShell, PRIMARY, Slots, Tick } from "@/components/restaurant-landing-parts";
 import { getValidSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +19,10 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
+const H2 = "font-display text-3xl font-semibold leading-tight tracking-tight sm:text-5xl";
+const CARD = "rounded-3xl bg-white p-6 ring-1 ring-ink/10";
+const rise = (i: number) => ({ "--i": i }) as React.CSSProperties;
+
 /**
  * Inicio publico (www.jovia.mx). Con sesion va directo al panel. Sin sesion se ve la portada: el login y el registro estan a un clic.
  */
@@ -30,181 +34,246 @@ export default async function Landing() {
   const login = "/login";
 
   return (
-    <div className="min-h-full bg-white text-slate-900">
-      {/* ------------------------------------------------------------ encabezado */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <a href="#inicio" className="flex items-center gap-2.5" aria-label="Jovia, inicio">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-700 text-lg font-bold text-white">J</span>
-            <span className="text-lg font-semibold tracking-tight">Jovia</span>
-          </a>
-          <nav aria-label="Secciones" className="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex">
-            <a className="hover:text-teal-800" href="#giros">Para tu negocio</a>
-            <a className="hover:text-teal-800" href="/restaurantes">Restaurantes</a>
-            <a className="hover:text-teal-800" href="#como-funciona">Cómo funciona</a>
-            <a className="hover:text-teal-800" href="#que-incluye">Qué incluye</a>
-            <a className="hover:text-teal-800" href="#precios">Precios</a>
-            <a className="hover:text-teal-800" href="#preguntas">Preguntas</a>
-          </nav>
-          <div className="flex items-center gap-2 sm:gap-3">
-            <a href={login} className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Iniciar sesión</a>
-            <a href={signup} className="rounded-lg bg-teal-700 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2">
-              Probar gratis
-            </a>
-          </div>
-        </div>
-      </header>
+    <div className="rl min-h-full bg-paper text-ink">
+      <LandingHeader
+        homeHref="#inicio"
+        login={login}
+        signup={signup}
+        nav={[["#giros", "Para tu negocio"], ["/restaurantes", "Restaurantes"], ["#como-funciona", "Cómo funciona"], ["#precios", "Precios"], ["#preguntas", "Preguntas"]]}
+      />
 
       <main id="inicio">
         {/* ------------------------------------------------------------ héroe */}
-        <section className="relative overflow-hidden bg-gradient-to-b from-teal-50 via-white to-white">
-          <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 pb-16 pt-12 sm:px-6 md:pt-20 lg:grid-cols-[1.05fr_0.95fr] lg:pb-24">
-            <div>
-              <p className="inline-flex items-center gap-2 rounded-full bg-teal-100/70 px-3 py-1 text-xs font-semibold text-teal-900">
-                <span className="h-1.5 w-1.5 rounded-full bg-teal-600" /> Para cualquier negocio que trabaje con citas o reservas
-              </p>
-              <h1 className="mt-5 text-4xl font-semibold leading-[1.1] tracking-tight text-slate-900 sm:text-5xl">
-                Tu recepcionista con inteligencia artificial,{" "}
-                <span className="text-teal-700">siempre disponible</span>
-              </h1>
-              <p className="mt-5 max-w-xl text-lg leading-relaxed text-slate-600">
-                Jovia contesta a tus clientes por WhatsApp, resuelve sus dudas, <strong className="font-semibold text-slate-800">agenda sus citas</strong> y les manda recordatorios. Tú atiendes a quien tienes enfrente; ella atiende al resto.
-              </p>
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-                <a href={signup} className="inline-flex items-center justify-center rounded-xl bg-teal-700 px-6 py-3.5 text-base font-semibold text-white shadow-sm hover:bg-teal-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2">
-                  Prueba {TRIAL_DAYS} días gratis
-                </a>
-                <a href="#como-funciona" className="inline-flex items-center justify-center rounded-xl px-5 py-3.5 text-base font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">
-                  Ver cómo funciona
-                </a>
-              </div>
-              <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-600">
-                {["Sin tarjeta para empezar", "Se configura en minutos", "Cancelas cuando quieras"].map((t) => (
-                  <li key={t} className="flex items-center gap-1.5"><Check /> {t}</li>
-                ))}
-              </ul>
+        <section className="mx-auto grid max-w-6xl items-center gap-14 px-5 pb-20 pt-12 sm:px-6 md:pt-16 lg:min-h-[calc(100svh-4rem)] lg:grid-cols-[1.1fr_0.9fr] lg:gap-10 lg:py-10">
+          <div>
+            <p className="rl-rise inline-flex items-center gap-2 text-sm font-semibold text-ink/70" style={rise(0)}>
+              <span className="h-px w-8 bg-chili" /> Para cualquier negocio que trabaje con citas o reservas
+            </p>
+            <h1 className="rl-rise mt-5 font-display text-[2.6rem] font-semibold leading-[1.04] tracking-tight sm:text-6xl lg:text-[4.25rem]" style={rise(1)}>
+              Tu recepcionista con inteligencia artificial, <span className="text-teal-700">siempre disponible</span>
+            </h1>
+            <p className="rl-rise mt-6 max-w-xl text-lg leading-relaxed text-ink/70" style={rise(2)}>
+              Jovia contesta a tus clientes por WhatsApp, resuelve sus dudas, <strong className="font-semibold text-ink">agenda sus citas</strong> y les manda recordatorios. Tú atiendes a quien tienes enfrente; ella atiende al resto.
+            </p>
+            <div className="rl-rise mt-9 flex flex-col gap-3 sm:flex-row sm:items-center" style={rise(3)}>
+              <a href={signup} className={PRIMARY}>
+                Prueba {TRIAL_DAYS} días gratis
+              </a>
+              <a href="#como-funciona" className={GHOST}>
+                Ver cómo funciona
+              </a>
             </div>
+            <p className="rl-rise mt-5 text-sm text-ink/70" style={rise(4)}>
+              Sin tarjeta para empezar · se configura en minutos · cancelas cuando quieras
+            </p>
+          </div>
 
-            {/* Ejemplo de conversación (ilustrativo) */}
-            <div className="relative mx-auto w-full max-w-md" aria-label="Ejemplo de una conversación de WhatsApp con Jovia">
-              <div className="absolute -inset-4 -z-10 rounded-[2rem] bg-gradient-to-br from-teal-200/50 to-emerald-100/40 blur-2xl" />
-              <div className="overflow-hidden rounded-3xl bg-white shadow-xl ring-1 ring-slate-200">
-                <div className="flex items-center gap-3 bg-teal-700 px-4 py-3 text-white">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-sm font-semibold">E</span>
-                  <div className="leading-tight">
-                    <p className="text-sm font-semibold">Estética Luna</p>
-                    <p className="text-xs text-teal-100">asistente virtual · en línea</p>
-                  </div>
-                </div>
-                <div className="space-y-2.5 bg-[#efeae2] p-4 text-[13.5px] leading-snug">
-                  <Bubble who="in">Hola, quiero cita para corte y peinado mañana por la tarde 🙂</Bubble>
-                  <Bubble who="out">¡Hola! Soy la asistente virtual de Estética Luna. Mañana tengo libre a las <b>4:00</b>, <b>4:45</b> o <b>5:30 pm</b> con Karla. ¿Cuál te acomoda?</Bubble>
-                  <Bubble who="in">A las 4:45</Bubble>
-                  <Bubble who="out">Perfecto. ¿Me das tu nombre completo para apartarla?</Bubble>
-                  <Bubble who="in">Laura Méndez</Bubble>
-                  <Bubble who="out">Listo, Laura: tu <b>corte y peinado</b> quedó mañana a las <b>4:45 pm</b> con Karla. Te mando un recordatorio antes. ✅</Bubble>
-                </div>
+          <div className="rl-rise relative pb-4" style={rise(3)} aria-label="Ejemplo de una conversación de WhatsApp con Jovia">
+            <div className="absolute inset-x-4 inset-y-10 -z-10 rounded-[3rem] bg-teal-700/10 blur-3xl" />
+            <PhoneShell initials="EL" name="Estética Luna">
+              <Msg who="in">Hola, quiero cita para corte y peinado mañana por la tarde</Msg>
+              <Msg who="out">
+                ¡Hola! Soy la asistente virtual de Estética Luna. Mañana tengo libre a las <b>4:00</b>, <b>4:45</b> o <b>5:30 pm</b> con Karla. ¿Cuál te acomoda?
+              </Msg>
+              <Msg who="in">A las 4:45</Msg>
+              <Msg who="out">Perfecto. ¿Me das tu nombre completo para apartarla?</Msg>
+              <Msg who="in">Laura Méndez</Msg>
+              <Msg who="out">
+                Listo, Laura: tu <b>corte y peinado</b> quedó mañana a las <b>4:45 pm</b> con Karla. Te mando un recordatorio antes.
+              </Msg>
+            </PhoneShell>
+            <div className="rl-pop mx-auto mt-4 max-w-[330px] rounded-xl bg-white p-3.5 text-[13px] shadow-[0_20px_40px_-20px_rgb(27_26_23/0.45)] ring-1 ring-ink/10" style={{ "--d": "1.6s" } as React.CSSProperties}>
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-chili">
+                  <span className="rl-pulse h-2 w-2 rounded-full bg-chili" aria-hidden /> Cita nueva
+                </span>
+                <span className="text-xs text-ink/70">ahora</span>
               </div>
-              <p className="mt-3 text-center text-xs text-slate-500">Ejemplo ilustrativo de una conversación.</p>
+              <p className="mt-1.5 font-semibold">Laura Méndez · mañana 4:45 pm</p>
+              <p className="text-ink/75">Corte y peinado con Karla</p>
             </div>
           </div>
         </section>
 
         {/* ------------------------------------------------------------ problema */}
-        <section className="border-y border-slate-200 bg-slate-50">
-          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-            <h2 className="mx-auto max-w-2xl text-center text-2xl font-semibold tracking-tight sm:text-3xl">
-              Un mensaje sin respuesta es un cliente que se va con la competencia
-            </h2>
-            <div className="mt-10 grid gap-5 sm:grid-cols-3">
-              <Pain title="Escriben cuando tú no puedes" text="En la noche, en domingo o con las manos ocupadas. Quien pregunta por una cita casi siempre le escribe a más de un negocio." />
-              <Pain title="Siempre las mismas preguntas" text="Precios, horarios, ubicación, formas de pago. Tú o tu equipo las contestan decenas de veces a la semana." />
-              <Pain title="Citas que se pierden" text="Sin recordatorio, la gente olvida su cita. Cada hueco vacío en la agenda es ingreso que no regresa." />
-            </div>
+        <section className="bg-deep text-white">
+          <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-6 lg:min-h-[70svh] lg:grid-cols-[0.8fr_1.2fr] lg:items-center lg:gap-16">
+            <h2 className={H2}>Un mensaje sin respuesta es un cliente que se va con la competencia</h2>
+            <ul className="divide-y divide-white/15">
+              {[
+                ["Escriben cuando tú no puedes", "En la noche, en domingo o con las manos ocupadas. Quien pregunta por una cita casi siempre le escribe a más de un negocio."],
+                ["Siempre las mismas preguntas", "Precios, horarios, ubicación, formas de pago. Tú o tu equipo las contestan decenas de veces a la semana."],
+                ["Citas que se pierden", "Sin recordatorio, la gente olvida su cita. Cada hueco vacío en la agenda es ingreso que no regresa."],
+              ].map(([t, d]) => (
+                <li key={t} className="py-6 first:pt-0 last:pb-0">
+                  <h3 className="font-display text-xl font-semibold sm:text-2xl">{t}</h3>
+                  <p className="mt-1.5 max-w-xl leading-relaxed text-teal-50/80">{d}</p>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
 
         {/* ------------------------------------------------------------ giros */}
-        <section id="giros" className="scroll-mt-20 mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
-          <SectionTitle kicker="Para todo tipo de negocio" title="Si trabajas con citas o reservas, Jovia se adapta a ti" />
-          <p className="mx-auto mt-3 max-w-2xl text-center text-slate-600">
-            Al registrarte eliges tu giro y ella ya sabe qué datos pedir y qué casos pasar a tu equipo. Tú le cargas tus servicios, precios y horarios.
-          </p>
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {INDUSTRIES.map(([name, example]) => (
-              <div key={name} className="rounded-2xl bg-white p-5 ring-1 ring-slate-200">
-                <h3 className="font-semibold text-slate-900">{name}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{example}</p>
+        <section id="giros" className="mx-auto max-w-6xl scroll-mt-16 px-5 py-20 sm:px-6 lg:py-24">
+          <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
+            <div>
+              <h2 className={H2}>Si trabajas con citas o reservas, Jovia se adapta a tu negocio</h2>
+              <p className="mt-5 max-w-md leading-relaxed text-ink/70">
+                Al registrarte eliges tu giro y ella ya sabe qué datos pedir y qué casos pasar a tu equipo. Tú le cargas tus servicios, precios y horarios. ¿Tu giro no está? Elige «Otro tipo de negocio»: funciona igual de bien.
+              </p>
+              <div className="mt-8 rounded-3xl bg-teal-700/10 p-6 ring-1 ring-teal-700/20">
+                <p className="leading-relaxed text-ink/85">
+                  <b>¿Tienes una taquería, pizzería o restaurante?</b> Jovia también toma pedidos para recoger o a domicilio y reserva mesas.
+                </p>
+                <a href="/restaurantes" className={`${PRIMARY} mt-4`}>
+                  Ver Jovia para restaurantes
+                </a>
               </div>
-            ))}
-          </div>
-          <p className="mt-6 text-center text-sm text-slate-500">¿Tu giro no está? Elige «Otro tipo de negocio»: funciona igual de bien.</p>
-          <div className="mx-auto mt-8 flex max-w-2xl flex-col items-center gap-3 rounded-2xl bg-teal-50 p-6 text-center ring-1 ring-teal-200 sm:flex-row sm:text-left">
-            <p className="flex-1 text-[15px] leading-relaxed text-teal-950">
-              <b>¿Tienes una taquería, pizzería o restaurante?</b> Jovia también toma pedidos para recoger o a domicilio y reserva mesas.
-            </p>
-            <a href="/restaurantes" className="shrink-0 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800">Ver Jovia para restaurantes</a>
+            </div>
+            <dl className="divide-y divide-ink/15 border-y border-ink/15">
+              {INDUSTRIES.map(([name, example]) => (
+                <div key={name} className="grid gap-1 py-4 sm:grid-cols-[13rem_1fr] sm:gap-6">
+                  <dt className="font-display text-xl font-semibold">{name}</dt>
+                  <dd className="text-[15px] leading-relaxed text-ink/75">{example}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         </section>
 
         {/* ------------------------------------------------------------ cómo funciona */}
-        <section id="como-funciona" className="scroll-mt-20 mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
-          <SectionTitle kicker="Cómo funciona" title="De cero a atender clientes, en tres pasos" />
-          <ol className="mt-12 grid gap-6 md:grid-cols-3">
-            {[
-              ["1", "Crea tu cuenta", `Registra tu negocio y elige tu giro en un minuto. Tienes ${TRIAL_DAYS} días de prueba sin dar tarjeta. Revisamos cada cuenta nueva y la activamos, normalmente el mismo día hábil.`],
-              ["2", "Cuéntale cómo trabajas", "Carga tus servicios, precios, horarios y a tu equipo, y conecta tu número de WhatsApp. Ella solo responde con lo que tú le enseñas."],
-              ["3", "Ella atiende, tú decides", "Contesta, agenda y recuerda. Empieza en modo «copiloto» (tú apruebas cada respuesta) y pasa a automático cuando confíes en ella."],
-            ].map(([n, t, d]) => (
-              <li key={n} className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-700 text-base font-semibold text-white">{n}</span>
-                <h3 className="mt-4 text-lg font-semibold">{t}</h3>
-                <p className="mt-2 text-[15px] leading-relaxed text-slate-600">{d}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        {/* ------------------------------------------------------------ qué incluye */}
-        <section id="que-incluye" className="scroll-mt-20 bg-slate-50">
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
-            <SectionTitle kicker="Qué incluye" title="Todo lo que hace una recepción, sin contratar a nadie más" />
-            <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              <Feature icon={<IconChat />} title="Atiende por WhatsApp" text="Contesta en segundos, con un tono amable, y entiende notas de voz. Usa el número de WhatsApp Business de tu negocio." />
-              <Feature icon={<IconCalendar />} title="Agenda citas reales" text="Ofrece solo horarios libres según tu agenda, tu equipo y tus festivos. Nunca empalma dos citas." />
-              <Feature icon={<IconBell />} title="Recordatorios automáticos" text="Avisa a tus clientes un día antes y unas horas antes de su cita, y les deja confirmar o cancelar." />
-              <Feature icon={<IconUser />} title="Pasa a una persona cuando hace falta" text="Si hay una queja, una urgencia o algo que no sabe, no inventa: te avisa y te deja un resumen de lo que quiere el cliente y por qué lo pasó." />
-              <Feature icon={<IconShield />} title="Tú tienes el control" text="Elige cuánta libertad le das: aprobar cada respuesta, solo las de agenda, o que trabaje sola. Puedes tomar cualquier conversación cuando quieras." />
-              <Feature icon={<IconChart />} title="Estadísticas de tu negocio" text="Mensajes atendidos, citas agendadas, tiempo de respuesta y seguimiento, para ver cuánto trabajo te quita." />
-              <Feature icon={<IconPhone />} title="Atiende llamadas" tag="Complemento" text="Una voz con acento mexicano contesta el teléfono, resuelve dudas y agenda. Se contrata aparte; pregúntanos." />
-              <Feature icon={<IconFacebook />} title="Messenger e Instagram" tag="Próximamente" text="La misma asistente, en los mensajes de tu página de Facebook y de tu Instagram, en la misma bandeja." />
-              <Feature icon={<IconSync />} title="Se lleva bien con tu calendario" text="Las citas confirmadas pueden aparecer en tu Google Calendar para que nadie tenga que capturarlas dos veces." />
-            </div>
+        <section id="como-funciona" className="scroll-mt-16 border-y border-ink/10 bg-paper-2">
+          <div className="mx-auto max-w-6xl px-5 py-20 sm:px-6 lg:py-24">
+            <h2 className={`${H2} max-w-2xl`}>Tu recepcionista, lista en tres pasos</h2>
+            <ol className="mt-12 grid gap-10 md:grid-cols-3 md:gap-8">
+              {[
+                ["1", "Crea tu cuenta", `Registra tu negocio y elige tu giro en un minuto. Tienes ${TRIAL_DAYS} días de prueba sin dar tarjeta. Revisamos cada cuenta nueva y la activamos, normalmente el mismo día hábil.`],
+                ["2", "Cuéntale cómo trabajas", "Carga tus servicios, precios, horarios y a tu equipo, y conecta tu número de WhatsApp. Ella solo responde con lo que tú le enseñas."],
+                ["3", "Ella atiende, tú decides", "Contesta, agenda y recuerda. Empieza en modo «copiloto» (tú apruebas cada respuesta) y pasa a automático cuando confíes en ella."],
+              ].map(([n, t, d]) => (
+                <li key={n} className="border-t-2 border-ink pt-5">
+                  <span className="font-display text-3xl font-semibold leading-none text-teal-700 sm:text-4xl">{n}</span>
+                  <h3 className="mt-4 text-xl font-semibold">{t}</h3>
+                  <p className="mt-2 text-[15px] leading-relaxed text-ink/75">{d}</p>
+                </li>
+              ))}
+            </ol>
           </div>
         </section>
 
+        {/* ------------------------------------------------------------ qué incluye */}
+        <section id="que-incluye" className="mx-auto max-w-6xl scroll-mt-16 px-5 py-20 sm:px-6 lg:py-24">
+          <h2 className={`${H2} max-w-3xl`}>Todo lo que hace una recepción, sin contratar a nadie más</h2>
+
+          <div className="mt-12 grid gap-5 lg:grid-cols-6">
+            <article className={`${CARD} lg:col-span-3`}>
+              <h3 className="font-display text-2xl font-semibold">Agenda citas reales</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-ink/75">
+                Ofrece solo horarios libres según tu agenda, tu equipo y tus festivos. Nunca empalma dos citas.
+              </p>
+              <div className="mt-5 rounded-xl bg-paper p-4 ring-1 ring-ink/10">
+                <p className="mb-3 text-[13px] font-semibold">Mañana · con Karla</p>
+                <Slots slots={[["4:00", true], ["4:45", true], ["5:30", true], ["6:15", false]]} />
+              </div>
+            </article>
+
+            <article className={`${CARD} lg:col-span-3`}>
+              <h3 className="font-display text-2xl font-semibold">Recordatorios automáticos</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-ink/75">
+                Avisa a tus clientes un día antes y unas horas antes de su cita, y les deja confirmar o cancelar.
+              </p>
+              <div className="mt-5 space-y-2 rounded-xl bg-[#efeae2] p-4">
+                <Msg who="out">Hola Laura, te recordamos tu cita de mañana a las <b>4:45 pm</b> en Estética Luna.</Msg>
+                <div className="flex justify-end gap-2 text-[13px] font-semibold">
+                  <span className="rounded-lg bg-white px-3 py-1.5 text-teal-800 shadow-sm">Confirmar</span>
+                  <span className="rounded-lg bg-white px-3 py-1.5 text-ink/70 shadow-sm">Cancelar</span>
+                </div>
+              </div>
+            </article>
+
+            <article className={`${CARD} lg:col-span-2`}>
+              <h3 className="font-display text-2xl font-semibold">Pasa a una persona cuando hace falta</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-ink/75">
+                Si hay una queja, una urgencia o algo que no sabe, no inventa: te avisa y te deja un resumen de lo que quiere el cliente y por qué lo pasó.
+              </p>
+              <div className="mt-5">
+                <Alert title="Un cliente reporta una urgencia" text="Pasó la conversación a tu equipo con el resumen." />
+              </div>
+            </article>
+
+            <article className={`${CARD} lg:col-span-2`}>
+              <h3 className="font-display text-2xl font-semibold">Tú tienes el control</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-ink/75">
+                Elige cuánta libertad le das, y toma cualquier conversación cuando quieras.
+              </p>
+              <div className="mt-5 grid gap-2 text-[13px] font-semibold" role="img" aria-label="Modos de autonomía: aprobar todo, solo agenda o automático">
+                <span className="rounded-lg bg-teal-700 px-3 py-2 text-white">Aprobar cada respuesta</span>
+                <span className="rounded-lg bg-paper px-3 py-2 ring-1 ring-ink/15">Aprobar solo las de agenda</span>
+                <span className="rounded-lg bg-paper px-3 py-2 ring-1 ring-ink/15">Que trabaje sola</span>
+              </div>
+            </article>
+
+            <article className={`${CARD} lg:col-span-2`}>
+              <h3 className="font-display text-2xl font-semibold">Atiende por WhatsApp</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-ink/75">
+                Contesta en segundos, con un tono amable, y entiende notas de voz. Usa el número de WhatsApp Business de tu negocio.
+              </p>
+              <ul className="mt-5 space-y-2 text-[14px] text-ink/80">
+                {["Responde en segundos, a cualquier hora", "Entiende notas de voz", "Se presenta siempre como asistente virtual"].map((t) => (
+                  <li key={t} className="flex gap-2"><Tick /> {t}</li>
+                ))}
+              </ul>
+            </article>
+
+            <article className="grid gap-6 rounded-3xl bg-deep p-6 text-white sm:grid-cols-2 sm:items-center lg:col-span-6 lg:p-8">
+              <div>
+                <span className="rounded-full bg-amber-300 px-2.5 py-0.5 text-xs font-semibold text-amber-950">Complemento</span>
+                <h3 className="mt-3 font-display text-2xl font-semibold sm:text-3xl">También atiende llamadas</h3>
+                <p className="mt-2 leading-relaxed text-teal-50/85">
+                  Una voz con acento mexicano contesta el teléfono, resuelve dudas y agenda. Se contrata aparte; pregúntanos.
+                </p>
+              </div>
+              <CallCard />
+            </article>
+          </div>
+
+          <ul className="mt-8 grid gap-x-8 gap-y-5 border-t border-ink/15 pt-8 sm:grid-cols-3">
+            {[
+              ["Estadísticas de tu negocio", "Mensajes atendidos, citas agendadas, tiempo de respuesta y seguimiento, para ver cuánto trabajo te quita.", null],
+              ["Se lleva bien con tu calendario", "Las citas confirmadas pueden aparecer en tu Google Calendar para que nadie tenga que capturarlas dos veces.", null],
+              ["Messenger e Instagram", "La misma asistente, en los mensajes de tu página de Facebook y de tu Instagram, en la misma bandeja.", "Próximamente"],
+            ].map(([t, d, tag]) => (
+              <li key={t as string}>
+                <p className="flex items-center gap-2 font-semibold">
+                  {t}
+                  {tag && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">{tag}</span>}
+                </p>
+                <p className="mt-1 text-sm leading-relaxed text-ink/75">{d}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+
         {/* ------------------------------------------------------------ confianza */}
-        <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
-          <div className="grid items-center gap-10 lg:grid-cols-2">
+        <section className="border-y border-ink/10 bg-paper-2">
+          <div className="mx-auto grid max-w-6xl items-start gap-12 px-5 py-20 sm:px-6 lg:grid-cols-[0.85fr_1.15fr] lg:py-24">
             <div>
-              <SectionTitle kicker="Pensado para cuidar a tus clientes" title="Que atiendan a tus clientes como tú lo harías" align="left" />
-              <p className="mt-5 text-[15px] leading-relaxed text-slate-600">
+              <h2 className={H2}>Que atiendan a tus clientes como tú lo harías</h2>
+              <p className="mt-5 leading-relaxed text-ink/75">
                 Jovia no es un chatbot genérico. Conoce los servicios y horarios de <em>tu</em> negocio, y está hecha para no inventar precios, horarios ni consejos que no le corresponden.
               </p>
             </div>
-            <ul className="space-y-4">
+            <ul className="grid gap-5 sm:grid-cols-2">
               {[
                 ["No inventa", "Responde con los datos que cargaste. Si no los tiene, avisa a tu equipo en lugar de adivinar."],
                 ["Sabe cuándo parar", "Ante una urgencia, una queja o algo que no sabe, pasa de inmediato la conversación a una persona de tu equipo, sin dar diagnósticos ni asesoría."],
-                ["Los datos de tu negocio, separados de los demás", "Cada negocio tiene su información aislada y protegida, y los accesos se guardan cifrados."],
+                ["Tus datos, separados de los demás", "Cada negocio tiene su información aislada y protegida, y los accesos se guardan cifrados."],
                 ["Tú decides", "Puedes revisar cada conversación y cada decisión que tomó."],
               ].map(([t, d]) => (
-                <li key={t} className="flex gap-3 rounded-xl bg-white p-4 ring-1 ring-slate-200">
-                  <span className="mt-0.5 shrink-0"><Check /></span>
-                  <div>
-                    <p className="font-semibold text-slate-900">{t}</p>
-                    <p className="mt-0.5 text-sm leading-relaxed text-slate-600">{d}</p>
-                  </div>
+                <li key={t} className="rounded-3xl bg-white p-6 ring-1 ring-ink/10">
+                  <p className="flex gap-2.5 font-semibold"><Tick /> {t}</p>
+                  <p className="mt-1.5 text-[15px] leading-relaxed text-ink/75">{d}</p>
                 </li>
               ))}
             </ul>
@@ -212,88 +281,74 @@ export default async function Landing() {
         </section>
 
         {/* ------------------------------------------------------------ precios */}
-        <section id="precios" className="scroll-mt-20 bg-gradient-to-b from-slate-50 to-white">
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
-            <SectionTitle kicker="Precios" title="Empieza gratis. Elige el plan cuando estés listo." />
-            <p className="mx-auto mt-3 max-w-xl text-center text-slate-600">{TRIAL_DAYS} días de prueba sin tarjeta. Precios en pesos mexicanos al mes, IVA incluido. Sin plazo forzoso.</p>
-            <div className="mt-12 grid gap-6 lg:grid-cols-3">
-              {PLAN_IDS.map((id) => {
-                const p = PLANS[id];
-                const featured = id === "profesional";
-                return (
-                  <div key={id} className={`relative flex flex-col rounded-2xl bg-white p-7 ring-1 ${featured ? "shadow-lg ring-2 ring-teal-600" : "shadow-sm ring-slate-200"}`}>
-                    {featured && <span className="absolute -top-3 left-7 rounded-full bg-teal-700 px-3 py-0.5 text-xs font-semibold text-white">Recomendado</span>}
-                    <h3 className="text-lg font-semibold">{p.name}</h3>
-                    <p className="mt-1 text-sm text-slate-500">{p.tagline}</p>
-                    <p className="mt-5 flex items-baseline gap-1">
-                      <span className="text-4xl font-semibold tracking-tight">${p.priceMxn.toLocaleString("es-MX")}</span>
-                      <span className="text-sm text-slate-500">MXN / mes</span>
-                    </p>
-                    <ul className="mt-6 flex-1 space-y-2.5 text-[15px] text-slate-700">
-                      {p.features.map((f) => (
-                        <li key={f} className="flex gap-2"><span className="mt-1 shrink-0"><Check /></span>{f}</li>
-                      ))}
-                    </ul>
-                    <a href={signup} className={`mt-7 inline-flex justify-center rounded-xl px-5 py-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 ${featured ? "bg-teal-700 text-white hover:bg-teal-800" : "text-teal-800 ring-1 ring-teal-700/40 hover:bg-teal-50"}`}>
-                      Probar {TRIAL_DAYS} días gratis
-                    </a>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="mx-auto mt-8 max-w-3xl rounded-xl bg-white p-5 text-sm leading-relaxed text-slate-600 ring-1 ring-slate-200">
-              <p className="font-semibold text-slate-800">Lo que se paga aparte, con transparencia</p>
-              <ul className="mt-2 list-disc space-y-1 pl-5">
-                <li><b>Mensajes de WhatsApp:</b> Meta cobra directamente a tu cuenta algunos mensajes. Las primeras 1,000 respuestas al mes por número son gratis; después, centavos por mensaje, igual que los recordatorios de cita. Necesitas un método de pago en tu cuenta de Meta.</li>
-                <li><b>Llamadas con IA:</b> se contratan como complemento, por minutos.</li>
-              </ul>
-            </div>
+        <section id="precios" className="mx-auto max-w-6xl scroll-mt-16 px-5 py-20 sm:px-6 lg:py-24">
+          <div className="max-w-2xl">
+            <h2 className={H2}>Empieza gratis. Elige el plan cuando estés listo.</h2>
+            <p className="mt-4 leading-relaxed text-ink/75">{TRIAL_DAYS} días de prueba sin tarjeta. Precios en pesos mexicanos al mes, IVA incluido. Sin plazo forzoso.</p>
+          </div>
+          <div className="mt-12 grid gap-6 lg:grid-cols-3">
+            {PLAN_IDS.map((id) => {
+              const p = PLANS[id];
+              const featured = id === "profesional";
+              return (
+                <div key={id} className={`relative flex flex-col rounded-3xl p-7 ${featured ? "bg-deep text-white shadow-xl" : "bg-white ring-1 ring-ink/10"}`}>
+                  {featured && <span className="absolute -top-3 left-7 rounded-full bg-amber-300 px-3 py-0.5 text-xs font-semibold text-amber-950">Recomendado</span>}
+                  <h3 className="font-display text-2xl font-semibold">{p.name}</h3>
+                  <p className={`mt-1 text-sm ${featured ? "text-teal-50/80" : "text-ink/70"}`}>{p.tagline}</p>
+                  <p className="mt-5 flex items-baseline gap-1">
+                    <span className="font-display text-4xl font-semibold tracking-tight tabular-nums">${p.priceMxn.toLocaleString("es-MX")}</span>
+                    <span className={`text-sm ${featured ? "text-teal-50/80" : "text-ink/70"}`}>MXN / mes</span>
+                  </p>
+                  <ul className={`mt-6 flex-1 space-y-2.5 text-[15px] ${featured ? "text-teal-50" : "text-ink/85"}`}>
+                    {p.features.map((f) => (
+                      <li key={f} className="flex gap-2"><Tick light={featured} /> {f}</li>
+                    ))}
+                  </ul>
+                  <a
+                    href={signup}
+                    className={`mt-7 inline-flex min-h-12 items-center justify-center rounded-xl px-5 py-3 text-base font-semibold transition duration-150 ease-out active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
+                      featured ? "bg-white text-deep hover:-translate-y-px hover:bg-teal-50 focus-visible:ring-white focus-visible:ring-offset-deep" : "text-teal-800 ring-1 ring-teal-700/40 hover:bg-teal-50 focus-visible:ring-teal-600"
+                    }`}
+                  >
+                    Probar {TRIAL_DAYS} días gratis
+                  </a>
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-10 max-w-3xl rounded-3xl bg-white p-6 text-sm leading-relaxed text-ink/75 ring-1 ring-ink/10">
+            <p className="text-base font-semibold text-ink">Lo que se paga aparte, con transparencia</p>
+            <ul className="mt-3 space-y-3">
+              <li><b className="text-ink">Mensajes de WhatsApp:</b> Meta cobra directamente a tu cuenta algunos mensajes. Las primeras 1,000 respuestas al mes por número son gratis; después, centavos por mensaje, igual que los recordatorios de cita. Necesitas un método de pago en tu cuenta de Meta.</li>
+              <li><b className="text-ink">Llamadas con IA:</b> se contratan como complemento, por minutos.</li>
+            </ul>
           </div>
         </section>
 
         {/* ------------------------------------------------------------ preguntas */}
-        <section id="preguntas" className="scroll-mt-20 mx-auto max-w-3xl px-4 py-16 sm:px-6 lg:py-20">
-          <SectionTitle kicker="Preguntas frecuentes" title="Lo que casi todos preguntan" />
-          <div className="mt-10 divide-y divide-slate-200 rounded-2xl bg-white ring-1 ring-slate-200">
-            {FAQ.map(([q, a]) => (
-              <details key={q} className="group px-5 py-4 [&_summary::-webkit-details-marker]:hidden">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[15px] font-semibold text-slate-900">
-                  {q}
-                  <span aria-hidden className="shrink-0 text-xl leading-none text-teal-700 transition-transform group-open:rotate-45">+</span>
-                </summary>
-                <p className="mt-3 text-[15px] leading-relaxed text-slate-600">{a}</p>
-              </details>
-            ))}
+        <section id="preguntas" className="mx-auto max-w-3xl scroll-mt-16 px-5 pb-20 sm:px-6 lg:pb-24">
+          <h2 className={`${H2} text-center`}>Preguntas frecuentes sobre Jovia</h2>
+          <div className="mt-10">
+            <Faq items={FAQ} />
           </div>
         </section>
 
         {/* ------------------------------------------------------------ cierre */}
-        <section className="px-4 pb-16 sm:px-6 lg:pb-24">
-          <div className="mx-auto max-w-5xl overflow-hidden rounded-3xl bg-gradient-to-br from-teal-700 to-teal-900 px-6 py-14 text-center text-white shadow-lg sm:px-12">
-            <h2 className="text-2xl font-semibold tracking-tight sm:text-4xl">Que ningún mensaje se quede sin respuesta</h2>
-            <p className="mx-auto mt-4 max-w-xl text-teal-50">Crea tu cuenta en un minuto y prueba Jovia {TRIAL_DAYS} días, sin dar tarjeta.</p>
-            <a href={signup} className="mt-8 inline-flex rounded-xl bg-white px-7 py-3.5 text-base font-semibold text-teal-900 shadow-sm hover:bg-teal-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-teal-800">
+        <section className="bg-deep text-white">
+          <div className="mx-auto max-w-4xl px-5 py-24 text-center sm:px-6 lg:py-32">
+            <h2 className="font-display text-4xl font-semibold leading-[1.05] tracking-tight sm:text-6xl">Que ningún mensaje se quede sin respuesta</h2>
+            <p className="mx-auto mt-5 max-w-xl text-lg text-teal-50/85">Crea tu cuenta en un minuto y prueba Jovia {TRIAL_DAYS} días, sin dar tarjeta.</p>
+            <a
+              href={signup}
+              className="mt-9 inline-flex min-h-12 items-center justify-center rounded-xl bg-white px-7 py-3 text-base font-semibold text-deep transition duration-150 ease-out hover:-translate-y-px hover:bg-teal-50 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-deep"
+            >
               Crear mi cuenta gratis
             </a>
           </div>
         </section>
       </main>
 
-      {/* ------------------------------------------------------------ pie */}
-      <footer className="border-t border-slate-200 bg-slate-50">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-8 text-sm text-slate-500 sm:flex-row sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-700 text-sm font-bold text-white">J</span>
-            <span>© {new Date().getFullYear()} Jovia · México</span>
-          </div>
-          <nav aria-label="Pie de página" className="flex flex-wrap justify-center gap-x-6 gap-y-2">
-            <a className="hover:text-teal-800" href="/privacidad">Aviso de privacidad</a>
-            <a className="hover:text-teal-800" href="/terminos">Condiciones del servicio</a>
-            <a className="hover:text-teal-800" href={login}>Iniciar sesión</a>
-            <a className="hover:text-teal-800" href={signup}>Crear cuenta</a>
-          </nav>
-        </div>
-      </footer>
+      <LandingFooter links={[["/privacidad", "Aviso de privacidad"], ["/terminos", "Condiciones del servicio"], [login, "Iniciar sesión"], [signup, "Crear cuenta"]]} />
     </div>
   );
 }
