@@ -13,6 +13,14 @@ import { Alert, Badge, Button, Spinner, cx } from "./ui";
 
 type Detail = Serialized<TenantDetail>;
 
+/** Dia local del navegador en AAAA-MM-DD, n dias desde hoy. */
+const inDays = (n: number) => {
+  const d = new Date(Date.now() + n * 86_400_000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const tomorrow = () => inDays(1);
+const shortDay = (iso: string) => iso.split("-").reverse().join("/");
+
 const field =
   "w-full rounded-lg bg-white px-3 py-2 text-sm text-slate-900 ring-1 ring-slate-300 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600";
 
@@ -91,6 +99,7 @@ export function OperatorTenantView({ tenantId }: { tenantId: string }) {
   const [pages, setPages] = useState<Array<{ pageId: string; name: string; instagram: { username: string | null } | null }> | null>(null);
   const [pick, setPick] = useState<{ pageId: string; messenger: boolean; instagram: boolean }>({ pageId: "", messenger: true, instagram: true });
   const [trialDays, setTrialDays] = useState(7);
+  const [trialUntil, setTrialUntil] = useState("");
   const [verticalPick, setVerticalPick] = useState<string | null>(null);
   const [showStats, setShowStats] = useState(false);
 
@@ -261,13 +270,20 @@ Se cambian las instrucciones del asistente. Los servicios, las preguntas frecuen
           <Row label="Checkout iniciado" value={<OnOff ok={c.hasCheckout} on="Sí" off="No" />} />
           <Row label="Último estado confirmado con Mercado Pago" value={c.reconciledAt ? ago(c.reconciledAt) : "nunca"} />
           <Row label="El asistente responde hoy" value={<OnOff ok={c.billing.allowed} on="Sí" off={`No (${c.billing.reason})`} />} />
-          {(c.billing.bucket === "trial" || c.billing.bucket === "trial_ending") && (
+          {d.billing.subscription?.status === "trialing" && (
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <label className="text-sm text-slate-600" htmlFor="trialDays">Extender la prueba</label>
               <select id="trialDays" value={trialDays} onChange={(e) => setTrialDays(Number(e.target.value))} className="rounded-lg bg-white px-2 py-1.5 text-sm ring-1 ring-slate-300">
                 {[3, 7, 14, 30].map((n) => <option key={n} value={n}>{n} días</option>)}
               </select>
               <Button variant="secondary" className="px-3 py-1.5" loading={busy === "trial"} onClick={() => act("trial", "/api/operator/extend-trial", { days: trialDays }, `Prueba extendida ${trialDays} días ✓`, `¿Extender la prueba de ${c.name} ${trialDays} días?`)}>Extender</Button>
+            </div>
+          )}
+          {d.billing.subscription?.status === "trialing" && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <label className="text-sm text-slate-600" htmlFor="trialUntil">O dejar la prueba hasta el</label>
+              <input id="trialUntil" type="date" value={trialUntil} min={tomorrow()} max={inDays(365)} onChange={(e) => setTrialUntil(e.target.value)} className="rounded-lg bg-white px-2 py-1.5 text-sm ring-1 ring-slate-300" />
+              <Button variant="secondary" className="px-3 py-1.5" disabled={!trialUntil} loading={busy === "trial-until"} onClick={() => act("trial-until", "/api/operator/trial-until", { until: trialUntil }, `Prueba extendida hasta el ${shortDay(trialUntil)} ✓`, `¿Dejar la prueba de ${c.name} hasta el ${shortDay(trialUntil)} (todo ese día)? También reabre una prueba ya vencida.`)}>Fijar fecha</Button>
             </div>
           )}
         </Card>

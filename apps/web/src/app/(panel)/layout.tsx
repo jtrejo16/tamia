@@ -2,7 +2,7 @@ import { isOperator } from "@empleado/db";
 import { getBilling } from "@empleado/inbox";
 import { redirect } from "next/navigation";
 import { PanelShell } from "@/components/panel-shell";
-import { getDb, getMercadoPago, llmMode } from "@/lib/server";
+import { effectiveLlmMode, getDb, getMercadoPago } from "@/lib/server";
 import { requireValidSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   if (state.mustChangePassword) redirect("/cuenta?obligatorio=1");
 
   const db = getDb();
-  const [billing, operator] = await Promise.all([getBilling(db, ctx, getMercadoPago() !== null), isOperator(db, ctx.userId)]);
+  const [billing, operator, mode] = await Promise.all([getBilling(db, ctx, getMercadoPago() !== null), isOperator(db, ctx.userId), effectiveLlmMode()]);
 
   return (
     <PanelShell
@@ -25,7 +25,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         tenantName: state.tenantName,
         timezone: state.timezone,
         modules: state.modules,
-        llmMode: llmMode(),
+        llmMode: mode,
         isOperator: operator,
         access: {
           allowed: billing.access.allowed,

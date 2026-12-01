@@ -470,3 +470,24 @@ export async function operatorExtendTrialRow(db: Database, userId: string, tenan
     return rows[0]?.ok === true;
   });
 }
+
+/** Prueba gratis hasta una fecha (YYYY-MM-DD; el fin de ese dia en la zona del negocio). false si el negocio no esta en prueba. */
+export async function operatorSetTrialUntilRow(db: Database, userId: string, tenantId: string, until: string): Promise<boolean> {
+  return asOperator(db, userId, async (tx) => {
+    const rows = await tx.execute<{ ok: boolean }>(sql`select operator_set_trial_until(${tenantId}, ${until}::date) as ok`);
+    return rows[0]?.ok === true;
+  });
+}
+
+/** Ajuste de la plataforma (JSON) o null si no se ha guardado. Lo puede leer cualquier servicio: no guarda datos de clientes. */
+export async function getPlatformSetting(db: Database, key: string): Promise<unknown | null> {
+  const rows = await db.execute<{ value: unknown }>(sql`select value from platform_settings where key = ${key}`);
+  return rows[0]?.value ?? null;
+}
+
+/** Guarda un ajuste de la plataforma. Solo el operador (la base lo exige). */
+export async function operatorSetSettingRow(db: Database, userId: string, key: string, value: unknown): Promise<void> {
+  await asOperator(db, userId, async (tx) => {
+    await tx.execute(sql`select operator_set_setting(${key}, ${JSON.stringify(value)}::jsonb)`);
+  });
+}

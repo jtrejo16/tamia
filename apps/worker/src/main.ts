@@ -13,6 +13,9 @@ system.log("worker.started", {
   graph: config.graphBaseUrl ?? "https://graph.facebook.com",
 });
 
+// Modo de IA vigente (el del servidor o el que fijo el operador en su panel).
+void system.llm.mode().then((mode) => system.log("worker.llm_mode", { mode })).catch(() => {});
+
 let closing = false;
 async function shutdown(signal: string) {
   if (closing) return;

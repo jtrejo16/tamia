@@ -1,15 +1,13 @@
 import { SocialClient, WhatsAppClient } from "@empleado/channels";
 import { createDb, tenants, withTenant, type DbHandle } from "@empleado/db";
 import { eq } from "drizzle-orm";
-import { MercadoPagoClient, emailDepsFromEnv, reconcileSubscriptions, syncAppointmentsToGoogle } from "@empleado/inbox";
+import { MercadoPagoClient, emailDepsFromEnv, loadModelSettingsRaw, reconcileSubscriptions, syncAppointmentsToGoogle } from "@empleado/inbox";
 import {
   GroqTranscriber,
+  ManagedLLM,
   OpenRouterTranscriber,
   audioFormatFromMime,
-  createLLMProvider,
   dataCollectionFor,
-  parseLlmMode,
-  type LLMProvider,
 } from "@empleado/llm";
 import type { Redis } from "ioredis";
 import { loadChannelAccess } from "./channel-access";
@@ -34,7 +32,7 @@ export interface WorkerSystem {
   redis: Redis;
   queues: Queues;
   enqueue: Enqueuers;
-  llm: LLMProvider;
+  llm: ManagedLLM;
   log: Logger;
   workers?: RunningWorkers;
   close(): Promise<void>;
@@ -46,9 +44,12 @@ export function createSystem(config: WorkerConfig, log: Logger = consoleLogger):
   const redis = createConnection(config.redisUrl);
   const queues = createQueues(redis, config.queuePrefix);
   const enqueue = createEnqueuers(queues);
-  const llm = createLLMProvider({
+  // La IA obedece los modelos que el operador elige en su panel (modo, cadena gratuita, modelo de cada plan); sin ajustes
+  // guardados usa LLM_MODE y los modelos de fabrica.
+  const llm = new ManagedLLM({
     apiKey: config.openRouterApiKey,
-    mode: config.llmMode,
+    envMode: config.llmMode,
+    loadSettings: () => loadModelSettingsRaw(db.db),
     appName: "Jovia",
   });
   const system: WorkerSystem = {
@@ -94,8 +95,6 @@ export function startSystem(config: WorkerConfig, system: WorkerSystem): () => v
   // 0.50 USD de saldo; en modo gratuito solo se usa si se indica TRANSCRIPTION_MODEL). TRANSCRIPTION_MODEL=off lo apaga todo.
   // Negocios de salud: solo OpenRouter con "no retener datos"; Groq no ofrece esa garantia, asi que con ellos no se usa.
   const transcriptionOff = config.transcriptionModel?.toLowerCase() === "off";
-  const openRouterOn = !transcriptionOff && !(parseLlmMode(config.llmMode) === "free" && !config.transcriptionModel);
-  const groqOn = !transcriptionOff && Boolean(config.groqApiKey);
   const makeOpenRouter = (dataCollection: "allow" | "deny") =>
     new OpenRouterTranscriber({
       apiKey: config.openRouterApiKey,
@@ -103,10 +102,10 @@ export function startSystem(config: WorkerConfig, system: WorkerSystem): () => v
       appName: "Jovia (notas de voz)",
       dataCollection,
     });
-  const transcribers = {
-    allow: groqOn ? new GroqTranscriber({ apiKey: config.groqApiKey! }) : openRouterOn ? makeOpenRouter("allow") : null,
-    deny: openRouterOn ? makeOpenRouter("deny") : null,
-  };
+  const groq = !transcriptionOff && config.groqApiKey ? new GroqTranscriber({ apiKey: config.groqApiKey }) : null;
+  const openRouter = transcriptionOff ? null : { allow: makeOpenRouter("allow"), deny: makeOpenRouter("deny") };
+  // El modo de IA puede cambiar desde el panel del operador: se consulta en cada nota de voz.
+  const openRouterAllowed = async () => Boolean(openRouter) && (Boolean(config.transcriptionModel) || (await llm.mode()) === "paid");
 
   const inbound = createInboundProcessor({
     db: db.db,
@@ -115,10 +114,9 @@ export function startSystem(config: WorkerConfig, system: WorkerSystem): () => v
     lock,
     limiter,
     log,
-    transcribeAudio:
-      !transcribers.allow && !transcribers.deny
-        ? undefined
-        : async (job) => {
+    transcribeAudio: transcriptionOff
+      ? undefined
+      : async (job) => {
           const { message } = job;
           if (!message.mediaId || !audioFormatFromMime(message.mimeType)) return null; // sin archivo o formato no soportado (AMR...)
           const access = await loadChannelAccess(db.db, config.encryptionKey, job.tenantId, job.channelId);
@@ -135,7 +133,9 @@ export function startSystem(config: WorkerConfig, system: WorkerSystem): () => v
           const [tenant] = await withTenant(db.db, { tenantId: job.tenantId }, (tx) =>
             tx.select({ vertical: tenants.vertical }).from(tenants).where(eq(tenants.id, job.tenantId)),
           );
-          const transcriber = transcribers[dataCollectionFor(tenant?.vertical ?? "otro")];
+          const sensitive = dataCollectionFor(tenant?.vertical ?? "otro") === "deny";
+          const viaOpenRouter = await openRouterAllowed();
+          const transcriber = sensitive ? (viaOpenRouter ? openRouter!.deny : null) : (groq ?? (viaOpenRouter ? openRouter!.allow : null));
           return transcriber ? transcriber.transcribe({ audio: media.data, format }) : null;
         },
     markRead: async (job) => {

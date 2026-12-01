@@ -1,6 +1,6 @@
 import "server-only";
 import { createDb, type Database, type DbHandle } from "@empleado/db";
-import { createLLMProvider, type LLMProvider } from "@empleado/llm";
+import { ManagedLLM, type LLMProvider, type LlmMode } from "@empleado/llm";
 import {
   createConnection,
   createEnqueuers,
@@ -12,7 +12,7 @@ import {
   type Enqueuers,
   type RateLimiter,
 } from "@empleado/queue";
-import { MercadoPagoClient, RetellClient } from "@empleado/inbox";
+import { MercadoPagoClient, RetellClient, loadModelSettingsRaw } from "@empleado/inbox";
 import type { Redis } from "ioredis";
 
 export function env(name: string): string {
@@ -27,7 +27,8 @@ interface Singletons {
   redis?: Redis;
   enqueue?: Enqueuers;
   limiter?: RateLimiter;
-  llm?: LLMProvider;
+  llm?: ManagedLLM;
+  demoLlm?: ManagedLLM;
   mp?: MercadoPagoClient;
   retell?: RetellClient;
 }
@@ -75,15 +76,45 @@ export function getLimiter(): RateLimiter {
   return (s().limiter ??= new RedisRateLimiter(getRedis(), prefix()));
 }
 
-export function getLLM(): LLMProvider {
-  return (s().llm ??= createLLMProvider({
+/**
+ * IA del panel: obedece los modelos que elige el operador (modo, cadena gratuita y modelo de cada plan); si no ha elegido nada
+ * usa LLM_MODE y los modelos de fabrica.
+ */
+export function getManagedLLM(): ManagedLLM {
+  return (s().llm ??= new ManagedLLM({
     apiKey: env("OPENROUTER_API_KEY"),
-    mode: process.env.LLM_MODE,
+    envMode: process.env.LLM_MODE,
+    loadSettings: () => loadModelSettingsRaw(getDb()),
     appName: "Jovia (panel)",
   }));
 }
 
-export const llmMode = (): "free" | "paid" => (process.env.LLM_MODE?.trim().toLowerCase() === "free" ? "free" : "paid");
+export function getLLM(): LLMProvider {
+  return getManagedLLM();
+}
+
+/** IA del probador publico de la portada: SIEMPRE gratuita (nunca gasta saldo), con la cadena de modelos gratuitos del operador. */
+export function getDemoLLM(): ManagedLLM {
+  return (s().demoLlm ??= new ManagedLLM({
+    apiKey: env("OPENROUTER_API_KEY"),
+    forceMode: "free",
+    loadSettings: () => loadModelSettingsRaw(getDb()),
+    appName: "Jovia (probador publico)",
+  }));
+}
+
+/** Modo de IA vigente: lo que fijo el operador en su panel o, si no, LLM_MODE. Sin clave de OpenRouter, el del servidor. */
+export async function effectiveLlmMode(): Promise<LlmMode> {
+  if (!process.env.OPENROUTER_API_KEY?.trim()) return llmMode();
+  try {
+    return await getManagedLLM().mode();
+  } catch {
+    return llmMode();
+  }
+}
+
+/** Modo segun la variable LLM_MODE del servidor (sin los ajustes del operador). */
+export const llmMode = (): LlmMode => (process.env.LLM_MODE?.trim().toLowerCase() === "free" ? "free" : "paid");
 
 /** Cliente de Mercado Pago, o null si el servidor no tiene su token (entonces no se puede cobrar). */
 export function getMercadoPago(): MercadoPagoClient | null {

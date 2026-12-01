@@ -4,6 +4,7 @@ import {
   channels,
   isOperator,
   operatorExtendTrialRow,
+  operatorSetTrialUntilRow,
   operatorOverviewRows,
   tenants,
   withTenant,
@@ -241,6 +242,26 @@ export async function operatorExtendTrial(db: Database, userId: string, tenantId
   if (!Number.isInteger(n) || n < 1 || n > 90) return fail("invalid");
   if (!(await isOperator(db, userId))) return fail("forbidden");
   return (await operatorExtendTrialRow(db, userId, tenantId, n)) ? { ok: true } : fail("not_found");
+}
+
+/**
+ * Prueba gratis hasta una FECHA (el fin de ese dia en la zona del negocio). Sirve tambien para reabrir una prueba ya vencida
+ * mientras la suscripcion siga «en prueba». La fecha debe ser futura y de a lo mas un ano; formato AAAA-MM-DD.
+ */
+export async function operatorSetTrialUntil(db: Database, userId: string, tenantId: string, until: unknown): Promise<Success | Failure<OperatorError>> {
+  if (typeof until !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(until)) return fail("invalid");
+  const day = new Date(`${until}T12:00:00Z`);
+  if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== until) return fail("invalid");
+  // Margen de un dia a cada lado para no depender de la zona horaria; la base hace la comprobacion exacta.
+  const now = Date.now();
+  if (day.getTime() < now - DAY || day.getTime() > now + 367 * DAY) return fail("invalid");
+  if (!(await isOperator(db, userId))) return fail("forbidden");
+  try {
+    return (await operatorSetTrialUntilRow(db, userId, tenantId, until)) ? { ok: true } : fail("not_found");
+  } catch (e) {
+    if (e instanceof Error && /fecha invalida/.test(`${e.message} ${(e as { cause?: Error }).cause?.message ?? ""}`)) return fail("invalid");
+    throw e;
+  }
 }
 
 // ----------------------------------------------------------------- comprobar WhatsApp en vivo

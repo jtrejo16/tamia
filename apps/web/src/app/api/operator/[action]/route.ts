@@ -1,11 +1,12 @@
-import { operatorChangeComped, operatorChangeStatus, operatorChangeVertical, operatorExtendTrial, operatorPrepareDemo } from "@empleado/inbox";
+import { operatorChangeComped, operatorChangeStatus, operatorChangeVertical, operatorExtendTrial, operatorPrepareDemo, operatorSetTrialUntil } from "@empleado/inbox";
+import { NextResponse } from "next/server";
 import { authed, failure, readJson, respond, str } from "@/lib/api";
 import { UUID } from "@/lib/operator";
 import { getDb } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
-/** status | comped | extend-trial | vertical | demo — el permiso lo valida la base de datos (users.is_operator). */
+/** status | comped | extend-trial | trial-until | vertical | demo — el permiso lo valida la base de datos (users.is_operator). */
 export const POST = authed<{ action: string }>(async (req, ctx, { action }) => {
   const body = await readJson(req);
   const tenantId = str(body.tenantId);
@@ -15,5 +16,11 @@ export const POST = authed<{ action: string }>(async (req, ctx, { action }) => {
   if (action === "vertical") return respond(await operatorChangeVertical(getDb(), ctx.userId, tenantId, body.vertical));
   if (action === "demo") return respond(await operatorPrepareDemo(getDb(), ctx.userId, tenantId));
   if (action === "extend-trial") return respond(await operatorExtendTrial(getDb(), ctx.userId, tenantId, body.days));
+  if (action === "trial-until") {
+    const r = await operatorSetTrialUntil(getDb(), ctx.userId, tenantId, body.until);
+    if (!r.ok && r.error === "invalid") return NextResponse.json({ ok: false, error: "invalid", message: "La fecha no es válida: debe ser futura y de a lo más un año." }, { status: 400 });
+    if (!r.ok && r.error === "not_found") return NextResponse.json({ ok: false, error: "not_found", message: "Ese negocio no tiene la suscripción en prueba, así que no se puede fijar una fecha de prueba." }, { status: 404 });
+    return respond(r);
+  }
   return failure("not_found");
 });

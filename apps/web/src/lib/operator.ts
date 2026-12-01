@@ -3,7 +3,7 @@ import type { TemplateGraphDeps } from "@empleado/inbox";
 import { parseKey } from "@empleado/shared";
 import { googleDeps } from "./google";
 import { socialDeps } from "./facebook";
-import { env, getMercadoPago, getRetell, llmMode, workerAlive } from "./server";
+import { effectiveLlmMode, env, getMercadoPago, getRetell, workerAlive } from "./server";
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -27,7 +27,7 @@ export interface PlatformStatus {
 export async function platformStatus(): Promise<PlatformStatus> {
   return {
     worker: await workerAlive(),
-    llmMode: llmMode(),
+    llmMode: await effectiveLlmMode(),
     publicBaseUrl: process.env.PUBLIC_BASE_URL?.trim() || null,
     services: {
       mercadopago: getMercadoPago() !== null,

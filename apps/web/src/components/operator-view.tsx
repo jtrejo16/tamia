@@ -154,6 +154,7 @@ export function OperatorView() {
           <p className="text-sm text-slate-500">Todos tus clientes: quién paga, quién está por vencer y si su servicio funciona.</p>
         </div>
         <div className="flex gap-2">
+          <Link href="/operador/modelos" className="rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">Modelos de IA</Link>
           <Link href="/operador/costos" className="rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">Costos y rentabilidad</Link>
           <Button variant="secondary" className="px-3 py-1.5" onClick={() => void reload()}>Actualizar</Button>
         </div>

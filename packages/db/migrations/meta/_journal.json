@@ -225,6 +225,13 @@
       "when": 1795650660229,
       "tag": "0031_business_hours_overnight",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796154853369,
+      "tag": "0032_platform_settings",
+      "breakpoints": true
     }
   ]
 }

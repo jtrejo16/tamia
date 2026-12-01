@@ -32,3 +32,4 @@ export * from "./onboarding";
 export * from "./notices";
 export * from "./reservations";
 export * from "./demo";
+export * from "./model-settings";
