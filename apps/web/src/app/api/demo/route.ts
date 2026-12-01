@@ -104,7 +104,7 @@ export async function POST(req: NextRequest) {
   ];
 
   try {
-    const res = await llm().chat({ model: "free", messages, temperature: 0.5, maxTokens: 320 });
+    const res = await llm().chat({ model: "free", messages, temperature: 0.5, maxTokens: 700 });
     const reply = (res.message.content ?? "").trim();
     if (!reply) return unavailable("No pude responder esta vez. Intenta de nuevo.");
     return NextResponse.json({ ok: true, reply });

@@ -42,8 +42,10 @@ export const MODEL_TIERS: Record<ModelTier, TierConfig> = {
  *  - Calidad y estabilidad menores que los modelos de pago; los modelos gratuitos cambian.
  */
 export const FREE_MODELS = {
-  primary: "google/gemma-4-31b-it:free",
-  fallback: "nvidia/nemotron-3-ultra-550b-a55b:free",
+  // 2026-12-01: gemma-4-31b respondia 429 («rate-limited upstream», cupo compartido de Google) y nemotron-3-ultra no
+  // contestaba (timeout), asi que el asistente escalaba SIEMPRE. Estos dos contestan en 1 a 2 s y llaman herramientas bien.
+  primary: "nvidia/nemotron-3.5-super-vl:free",
+  fallback: "nvidia/nemotron-3.5-lightning:free",
 } as const;
 
 export type LlmMode = "paid" | "free";
