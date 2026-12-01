@@ -124,17 +124,17 @@ export function PanelShell({ info, children }: { info: PanelInfo; children: Reac
     <PanelProvider value={info}>
       <div className="flex h-dvh flex-col lg:flex-row">
         {/* Barra lateral (escritorio) */}
-        <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
+        <aside className="hidden w-64 shrink-0 flex-col bg-night bg-[radial-gradient(120%_55%_at_0%_0%,rgb(20_184_166/0.34),transparent_62%)] text-white lg:flex">
           <div className="p-5">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-700 font-bold text-white">J</div>
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-lg font-bold text-night">J</div>
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-slate-900">{info.tenantName}</p>
-                <p className="text-xs text-slate-500">Jovia</p>
+                <p className="truncate text-sm font-semibold text-white">{info.tenantName}</p>
+                <p className="text-xs text-white/60">Jovia</p>
               </div>
             </div>
           </div>
-          <nav className="flex-1 space-y-1 px-3">
+          <nav className="flex-1 space-y-1 overflow-y-auto px-3">
             {nav.map((item) => {
               const active = pathname.startsWith(item.href);
               return (
@@ -142,8 +142,8 @@ export function PanelShell({ info, children }: { info: PanelInfo; children: Reac
                   key={item.href}
                   href={item.href}
                   className={cx(
-                    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                    active ? "bg-teal-50 text-teal-800" : "text-slate-600 hover:bg-slate-100",
+                    "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition duration-150 ease-out active:scale-[0.98]",
+                    active ? "bg-white text-night shadow-sm" : "text-white/75 hover:bg-white/10 hover:text-white",
                   )}
                 >
                   <Icon d={item.icon} />
@@ -153,7 +153,7 @@ export function PanelShell({ info, children }: { info: PanelInfo; children: Reac
               );
             })}
           </nav>
-          <div className="space-y-3 border-t border-slate-200 p-4">
+          <div className="space-y-2 border-t border-white/10 p-4">
             {info.llmMode === "free" && (
               <Badge tone="amber" className="w-full justify-center py-1">
                 IA gratuita · solo pruebas
@@ -161,30 +161,30 @@ export function PanelShell({ info, children }: { info: PanelInfo; children: Reac
             )}
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-slate-800">{info.userName}</p>
-                <p className="text-xs text-slate-500">{{ owner: "Dueño", agent: "Recepción", viewer: "Solo lectura" }[info.role]}</p>
+                <p className="truncate text-sm font-medium text-white">{info.userName}</p>
+                <p className="text-xs text-white/60">{{ owner: "Dueño", agent: "Recepción", viewer: "Solo lectura" }[info.role]}</p>
               </div>
-              <button onClick={logout} title="Cerrar sesión" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800">
+              <button onClick={logout} title="Cerrar sesión" aria-label="Cerrar sesión" className="flex h-11 w-11 items-center justify-center rounded-xl text-white/70 transition duration-150 ease-out hover:bg-white/10 hover:text-white active:scale-[0.97]">
                 <Icon d={ICONS.out} />
               </button>
             </div>
-            <Link href="/cuenta" className="block text-center text-xs font-medium text-teal-700 hover:underline">Mi cuenta y contraseña</Link>
-            {info.role === "owner" && <Link href="/facturacion" className="block text-center text-xs font-medium text-teal-700 hover:underline">Facturación</Link>}
-            {info.isOperator && <Link href="/operador" className="block text-center text-xs font-medium text-teal-700 hover:underline">Operador de la plataforma</Link>}
+            <Link href="/cuenta" className="block rounded-lg py-1.5 text-center text-xs font-medium text-teal-300 hover:text-white">Mi cuenta y contraseña</Link>
+            {info.role === "owner" && <Link href="/facturacion" className="block rounded-lg py-1.5 text-center text-xs font-medium text-teal-300 hover:text-white">Facturación</Link>}
+            {info.isOperator && <Link href="/operador" className="block rounded-lg py-1.5 text-center text-xs font-medium text-teal-300 hover:text-white">Operador de la plataforma</Link>}
           </div>
         </aside>
 
         {/* Barra superior (celular) */}
-        <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5 lg:hidden">
+        <header className="flex items-center justify-between bg-night px-4 py-2.5 text-white lg:hidden">
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-900">{info.tenantName}</p>
-            {info.llmMode === "free" && <p className="text-xs text-amber-700">IA gratuita · solo pruebas</p>}
+            <p className="truncate text-sm font-semibold">{info.tenantName}</p>
+            {info.llmMode === "free" && <p className="text-xs text-amber-300">IA gratuita · solo pruebas</p>}
           </div>
           <div className="flex items-center gap-1">
-            {info.role === "owner" && <Link href="/facturacion" className="rounded-lg px-2 py-1 text-xs font-medium text-teal-700 hover:bg-slate-100">Plan</Link>}
-            {info.isOperator && <Link href="/operador" className="rounded-lg px-2 py-1 text-xs font-medium text-teal-700 hover:bg-slate-100">Operador</Link>}
-            <Link href="/cuenta" className="rounded-lg px-2 py-1 text-xs font-medium text-teal-700 hover:bg-slate-100">Mi cuenta</Link>
-            <button onClick={logout} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" title="Cerrar sesión">
+            {info.role === "owner" && <Link href="/facturacion" className="flex min-h-11 items-center rounded-lg px-2 text-xs font-medium text-teal-300 hover:bg-white/10">Plan</Link>}
+            {info.isOperator && <Link href="/operador" className="flex min-h-11 items-center rounded-lg px-2 text-xs font-medium text-teal-300 hover:bg-white/10">Operador</Link>}
+            <Link href="/cuenta" className="flex min-h-11 items-center rounded-lg px-2 text-xs font-medium text-teal-300 hover:bg-white/10">Mi cuenta</Link>
+            <button onClick={logout} className="flex h-11 w-11 items-center justify-center rounded-lg text-white/70 hover:bg-white/10" title="Cerrar sesión" aria-label="Cerrar sesión">
               <Icon d={ICONS.out} />
             </button>
           </div>
@@ -210,12 +210,12 @@ export function PanelShell({ info, children }: { info: PanelInfo; children: Reac
         </div>
 
         {/* Barra inferior (celular) */}
-        <nav className="flex overflow-x-auto border-t border-slate-200 bg-white lg:hidden">
+        <nav className="flex overflow-x-auto bg-night lg:hidden">
           {nav.map((item) => {
             const active = pathname.startsWith(item.href);
             const n = item.badge && counts ? (counts[item.badge] ?? 0) : 0;
             return (
-              <Link key={item.href} href={item.href} className={cx("relative flex min-w-[76px] flex-1 flex-col items-center gap-0.5 py-2 text-xs font-medium", active ? "text-teal-800" : "text-slate-500")}>
+              <Link key={item.href} href={item.href} className={cx("relative flex min-h-14 min-w-[76px] flex-1 flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium transition-colors", active ? "text-emerald-300" : "text-white/65")}>
                 <Icon d={item.icon} />
                 {item.label}
                 {(n > 0 || item.badge === "setup") && (

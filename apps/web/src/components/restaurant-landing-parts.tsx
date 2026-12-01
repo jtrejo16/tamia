@@ -76,27 +76,29 @@ export const PRIMARY = `${BTN} inline-flex min-h-12 items-center justify-center 
 export const GHOST = `${BTN} inline-flex min-h-12 items-center justify-center rounded-xl px-5 py-3 text-base font-semibold text-ink ring-1 ring-ink/25 hover:bg-ink/5 focus-visible:ring-ink`;
 export const SMALL = `${BTN} inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-700 px-4 text-sm font-semibold text-white hover:bg-teal-800 focus-visible:ring-teal-600`;
 
-export function LandingHeader({ homeHref, badge, nav, login, signup }: { homeHref: string; badge?: string; nav: Array<[string, string]>; login: string; signup: string }) {
+export const SMALL_LIGHT = `${BTN} inline-flex min-h-11 items-center justify-center rounded-lg bg-white px-4 text-sm font-semibold text-night hover:-translate-y-px hover:bg-teal-50 focus-visible:ring-white`;
+
+export function LandingHeader({ homeHref, badge, nav, login, signup, dark = false }: { homeHref: string; badge?: string; nav: Array<[string, string]>; login: string; signup: string; dark?: boolean }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-ink/10 bg-paper/90 backdrop-blur">
+    <header className={`sticky top-0 z-30 border-b backdrop-blur-xl ${dark ? "border-white/10 bg-night/50 text-white" : "border-ink/10 bg-paper/90"}`}>
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-6">
         <a href={homeHref} className="flex min-h-11 items-center gap-2.5" aria-label="Jovia, inicio">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-700 font-display text-xl font-bold text-white">J</span>
           <span className="font-display text-xl font-semibold tracking-tight">Jovia</span>
-          {badge && <span className="hidden rounded-full bg-chili/10 px-2 py-0.5 text-xs font-semibold text-orange-900 sm:inline">{badge}</span>}
+          {badge && <span className={`hidden rounded-full px-2 py-0.5 text-xs font-semibold sm:inline ${dark ? "bg-white/15 text-white" : "bg-chili/10 text-orange-900"}`}>{badge}</span>}
         </a>
-        <nav aria-label="Secciones" className="hidden items-center gap-6 whitespace-nowrap text-sm font-medium text-ink/70 lg:flex xl:gap-7">
+        <nav aria-label="Secciones" className={`hidden items-center gap-6 whitespace-nowrap text-sm font-medium lg:flex xl:gap-7 ${dark ? "text-white/75" : "text-ink/70"}`}>
           {nav.map(([href, label]) => (
-            <a key={href} href={href} className="relative inline-flex min-h-11 items-center after:absolute after:inset-x-0 after:bottom-2 after:h-px after:origin-left after:scale-x-0 after:bg-ink after:transition-transform after:duration-200 hover:text-ink hover:after:scale-x-100">
+            <a key={href} href={href} className={`relative inline-flex min-h-11 items-center after:absolute after:inset-x-0 after:bottom-2 after:h-px after:origin-left after:scale-x-0 after:transition-transform after:duration-200 hover:after:scale-x-100 ${dark ? "after:bg-white hover:text-white" : "after:bg-ink hover:text-ink"}`}>
               {label}
             </a>
           ))}
         </nav>
         <div className="flex items-center gap-1 sm:gap-3">
-          <a href={login} className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-ink/75 hover:bg-ink/5">
+          <a href={login} className={`inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium ${dark ? "text-white/80 hover:bg-white/10" : "text-ink/75 hover:bg-ink/5"}`}>
             Iniciar sesión
           </a>
-          <a href={signup} className={SMALL}>
+          <a href={signup} className={dark ? SMALL_LIGHT : SMALL}>
             Probar gratis
           </a>
         </div>
