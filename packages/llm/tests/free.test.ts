@@ -147,3 +147,15 @@ describe("reintentos ante el limite de velocidad (429)", () => {
     expect(sleep).not.toHaveBeenCalled();
   });
 });
+
+describe("espera maxima por intento", () => {
+  it("en modo gratuito espera 75 s (los modelos gratuitos tardan); en modo de pago, 45 s; y se puede fijar a mano", async () => {
+    const spy = vi.spyOn(AbortSignal, "timeout");
+    const fetchMock = () => vi.fn().mockImplementation(async () => ok());
+    await createLLMProvider({ apiKey: "k", mode: "free", fetch: fetchMock() }).chat(paidRequest);
+    await createLLMProvider({ apiKey: "k", fetch: fetchMock() }).chat(paidRequest);
+    await createLLMProvider({ apiKey: "k", mode: "free", timeoutMs: 20_000, fetch: fetchMock() }).chat(paidRequest);
+    expect(spy.mock.calls.map((c) => c[0])).toEqual([75_000, 45_000, 20_000]);
+    spy.mockRestore();
+  });
+});

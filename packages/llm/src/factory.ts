@@ -29,9 +29,14 @@ export interface CreateProviderOptions {
   mode?: LlmMode | string;
   appName?: string;
   appUrl?: string;
+  /** Espera maxima por intento. Por defecto 45 s; en modo gratuito 75 s (los modelos gratuitos tardan mas y fallar escala al cliente). */
+  timeoutMs?: number;
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
 }
+
+/** Espera por intento con los modelos gratuitos: a veces pasan de 45 s y un timeout manda al cliente a una persona. */
+export const FREE_MODE_TIMEOUT_MS = 75_000;
 
 /** Punto unico para crear el proveedor de IA segun el modo configurado. */
 export function createLLMProvider(options: CreateProviderOptions): LLMProvider {
@@ -42,6 +47,7 @@ export function createLLMProvider(options: CreateProviderOptions): LLMProvider {
     appUrl: options.appUrl,
     fetch: options.fetch,
     sleep: options.sleep,
+    timeoutMs: options.timeoutMs ?? (mode === "free" ? FREE_MODE_TIMEOUT_MS : undefined),
     // Los modelos gratuitos se topan con el limite por minuto: se espera y se reintenta.
     rateLimitRetries: mode === "free" ? 3 : 0,
     retryDelayMs: 4000,
