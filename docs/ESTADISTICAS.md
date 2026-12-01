@@ -20,6 +20,21 @@ No hay tablas nuevas: todo se calcula con consultas sobre los datos que ya exist
 | Equipo | Escalaciones que tomó cada persona |
 | Costo de IA | Solo el dueño: costo, tokens, costo por conversación, desglose |
 
+## Restaurantes: pedidos y reservaciones
+
+La pantalla habla de lo que el negocio usa (`modules` viene en la respuesta de `GET /api/stats`, también para el operador que mira a un cliente). Un restaurante **sin citas** no ve las secciones de citas, recordatorios ni ingreso estimado; en su lugar:
+
+| Sección | Qué muestra |
+|---|---|
+| Cifras clave | Además de las de siempre, **Pedidos** y **Reservaciones** del periodo (vs. el periodo anterior) |
+| Pedidos | Pedidos, entregados, en curso, cancelados (y %), estado de los pedidos del periodo, para recoger vs. a domicilio, **preparación típica** (de que entra el pedido a que se marca listo) y envíos cobrados |
+| Ventas por Jovia | Suma de los pedidos **no cancelados** (no es facturación ni corte de caja), ticket promedio, **platillos más pedidos** (sin cancelados) y por qué canal piden (WhatsApp, Messenger, Instagram, llamada) |
+| Pedidos por día / por hora | Los días y horas pico, sin cancelados |
+| Reservaciones | Altas del periodo (por el asistente o anotadas por el equipo), **comensales**, resultado de las que tienen fecha en el periodo (completadas, sentadas, confirmadas, no llegaron, canceladas), % que no llega (no llegaron / completadas + no llegaron), cancelación, grupo típico y próximos 7 días con sus comensales |
+| Reservaciones por día / hora | Por la fecha de la reservación (sin canceladas) |
+
+Con **los dos módulos** se muestran las dos familias. Los pedidos y las reservaciones se cuentan por su fecha de alta (los resultados de reservaciones, por la fecha de la reservación). Si el equipo no marca los pedidos como entregados ni cierra las reservaciones, «entregados», «completadas» y «no llegan» salen bajos.
+
 ## Definiciones (para no malinterpretar)
 - **Mensajes**: solo chats (WhatsApp, Messenger, Instagram). Las llamadas se miden aparte, por llamada.
 - **Resuelta por el asistente**: conversación activa en el periodo, con al menos una respuesta del asistente, **sin** mensajes de personas y **sin** escalación.

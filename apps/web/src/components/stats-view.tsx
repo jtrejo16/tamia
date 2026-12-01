@@ -33,7 +33,7 @@ const minutes = (m: number | null) => (m === null ? "—" : duration(m * 60));
 
 const WEEKDAYS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]; // semana de lunes a domingo
-const CHANNELS: Record<string, string> = { whatsapp: "WhatsApp", messenger: "Messenger", instagram: "Instagram" };
+const CHANNELS: Record<string, string> = { whatsapp: "WhatsApp", messenger: "Messenger", instagram: "Instagram", voice: "Llamada", panel: "Panel" };
 
 // ---------------------------------------------------------------- piezas
 
@@ -202,6 +202,9 @@ export function StatsView({ tenantId, embedded }: { tenantId?: string; embedded?
   const s = data?.stats;
   // Al cambiar de rango se muestra el anterior mientras llega el nuevo (sin parpadeo).
   const stale = s && s.range.days !== days;
+  /** Citas, restaurante (pedidos y reservaciones) o ambos: la pantalla habla de lo que el negocio usa. */
+  const hasCitas = s?.modules.includes("citas") ?? true;
+  const hasRestaurant = s?.modules.includes("restaurante") ?? false;
 
   return (
     <div className={cx("mx-auto max-w-6xl space-y-4", !embedded && "h-full overflow-y-auto p-4 sm:p-6")}>
@@ -227,17 +230,21 @@ export function StatsView({ tenantId, embedded }: { tenantId?: string; embedded?
 
       {s && (
         <div className={cx("space-y-4 transition-opacity", stale && "opacity-60")}>
-          {s.headline.inbound.value === 0 && s.appointments.created === 0 && s.calls.total === 0 && (
-            <Alert tone="sky">Todavía no hay actividad en este periodo. Cuando lleguen mensajes, citas o llamadas, aquí verás los números.</Alert>
+          {s.headline.inbound.value === 0 && s.appointments.created === 0 && s.orders.created === 0 && s.reservations.created === 0 && s.calls.total === 0 && (
+            <Alert tone="sky">
+              Todavía no hay actividad en este periodo. Cuando lleguen mensajes, {hasCitas && !hasRestaurant ? "citas" : hasRestaurant && !hasCitas ? "pedidos, reservaciones" : "citas, pedidos"} o llamadas, aquí verás los números.
+            </Alert>
           )}
 
           {/* ---- cifras clave */}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+          <div className={cx("grid grid-cols-2 gap-3 lg:grid-cols-3", hasCitas && hasRestaurant ? "xl:grid-cols-4" : hasRestaurant ? "xl:grid-cols-7" : "xl:grid-cols-6")}>
             <Kpi label="Mensajes de clientes" value={s.headline.inbound.value} delta={s.headline.inbound} />
             <Kpi label="Respuestas del asistente" value={s.headline.botReplies.value} delta={s.headline.botReplies} />
             <Kpi label="Respuestas de personas" value={s.headline.humanReplies.value} delta={s.headline.humanReplies} />
             <Kpi label="Conversaciones activas" value={s.headline.activeConversations.value} delta={s.headline.activeConversations} />
-            <Kpi label="Citas agendadas" value={s.headline.appointmentsCreated.value} delta={s.headline.appointmentsCreated} />
+            {hasCitas && <Kpi label="Citas agendadas" value={s.headline.appointmentsCreated.value} delta={s.headline.appointmentsCreated} />}
+            {hasRestaurant && <Kpi label="Pedidos" value={s.headline.ordersCreated.value} delta={s.headline.ordersCreated} />}
+            {hasRestaurant && <Kpi label="Reservaciones" value={s.headline.reservationsCreated.value} delta={s.headline.reservationsCreated} />}
             <Kpi label="Escalaciones a una persona" value={s.headline.handoffs.value} delta={s.headline.handoffs} goodWhenDown />
           </div>
 
@@ -337,6 +344,8 @@ export function StatsView({ tenantId, embedded }: { tenantId?: string; embedded?
             </Card>
           </div>
 
+          {hasCitas && (
+            <>
           {/* ---- citas */}
           <div className="grid gap-4 lg:grid-cols-3">
             <Card title="Citas agendadas" className="lg:col-span-2" hint="Citas creadas en el periodo.">
@@ -404,6 +413,94 @@ export function StatsView({ tenantId, embedded }: { tenantId?: string; embedded?
               </div>
             </div>
           </Card>
+            </>
+          )}
+
+          {/* ---- pedidos y reservaciones (restaurante) */}
+          {hasRestaurant && (
+            <>
+              <div className="grid gap-4 lg:grid-cols-3">
+                <Card title="Pedidos" className="lg:col-span-2" hint="Pedidos creados en el periodo, por cualquier canal.">
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    <Stat label="Pedidos" value={int(s.orders.created)} />
+                    <Stat label="Entregados" value={int(s.orders.delivered)} />
+                    <Stat label="En curso" value={int(s.orders.open)} hint="Nuevos, preparando, listos o en camino." />
+                    <Stat label="Cancelados" value={int(s.orders.cancelled)} tone={s.orders.cancelRate !== null && s.orders.cancelRate > 0.15 ? "bad" : undefined} hint={s.orders.cancelRate === null ? undefined : `${pct(s.orders.cancelRate)} de los pedidos`} />
+                  </div>
+                  <div className="mt-5">
+                    <p className="mb-2 text-xs font-medium text-slate-500">Estado de los pedidos del periodo</p>
+                    <Stacked parts={[
+                      { label: "Entregados", value: s.orders.outcomes.delivered, color: "bg-teal-600" },
+                      { label: "En camino", value: s.orders.outcomes.onTheWay, color: "bg-violet-500" },
+                      { label: "Listos", value: s.orders.outcomes.ready, color: "bg-sky-500" },
+                      { label: "Preparando", value: s.orders.outcomes.preparing, color: "bg-sky-300" },
+                      { label: "Nuevos", value: s.orders.outcomes.new, color: "bg-amber-400" },
+                      { label: "Cancelados", value: s.orders.outcomes.cancelled, color: "bg-rose-400" },
+                    ]} />
+                  </div>
+                  <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    <Stat label="Para recoger" value={int(s.orders.pickup)} />
+                    <Stat label="A domicilio" value={int(s.orders.delivery)} />
+                    <Stat label="Preparación típica" value={s.orders.medianPrepMinutes === null ? "—" : minutes(s.orders.medianPrepMinutes)} hint="Desde que entra el pedido hasta que se marca listo." />
+                    <Stat label="Envíos cobrados" value={money(s.orders.deliveryFees)} />
+                  </div>
+                </Card>
+                <Card title="Ventas por Jovia" hint="Pedidos no cancelados. No es facturación ni corte de caja.">
+                  <p className="text-3xl font-semibold text-slate-900">{money(s.orders.sales)}</p>
+                  <p className="mt-1 text-sm text-slate-500">Ticket promedio: <strong className="text-slate-800">{s.orders.avgTicket === null ? "—" : money(s.orders.avgTicket)}</strong></p>
+                  <p className="mb-2 mt-4 text-xs font-medium text-slate-500">Platillos más pedidos</p>
+                  <HBars items={s.orders.topDishes} />
+                  {s.orders.byChannel.length > 0 && (
+                    <>
+                      <p className="mb-2 mt-4 text-xs font-medium text-slate-500">Por dónde piden</p>
+                      <HBars items={s.orders.byChannel.map((c) => ({ name: CHANNELS[c.channel] ?? c.channel, count: c.count }))} />
+                    </>
+                  )}
+                </Card>
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <Card title="Pedidos por día de la semana" hint="Sin cancelados: para saber qué días se llena.">
+                  <Columns values={WEEK_ORDER.map((d) => s.orders.byWeekday[d] ?? 0)} labels={WEEK_ORDER.map((d) => WEEKDAYS[d]!)} />
+                </Card>
+                <Card title="Pedidos por hora" hint="Tus horas pico: sirve para planear cocina y personal.">
+                  <Columns values={s.orders.byHour} labels={s.orders.byHour.map((_, h) => `${h}h`)} />
+                </Card>
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-3">
+                <Card title="Reservaciones" className="lg:col-span-2" hint="Altas del periodo; el resultado cuenta las reservaciones con fecha en el periodo.">
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    <Stat label="Reservaciones nuevas" value={int(s.reservations.created)} />
+                    <Stat label="Por el asistente" value={int(s.reservations.byAssistant)} hint={s.reservations.assistantShare === null ? undefined : `${pct(s.reservations.assistantShare)} del total`} />
+                    <Stat label="Anotadas por tu equipo" value={int(s.reservations.manual)} />
+                    <Stat label="Comensales" value={int(s.reservations.covers)} hint="De las reservaciones no canceladas con fecha en el periodo." />
+                  </div>
+                  <div className="mt-5">
+                    <p className="mb-2 text-xs font-medium text-slate-500">Resultado de las reservaciones con fecha en el periodo</p>
+                    <Stacked parts={[
+                      { label: "Completadas", value: s.reservations.outcomes.completed, color: "bg-teal-600" },
+                      { label: "Sentadas", value: s.reservations.outcomes.seated, color: "bg-sky-500" },
+                      { label: "Confirmadas", value: s.reservations.outcomes.confirmed, color: "bg-slate-300" },
+                      { label: "No llegaron", value: s.reservations.outcomes.noShow, color: "bg-rose-500" },
+                      { label: "Canceladas", value: s.reservations.outcomes.cancelled, color: "bg-amber-400" },
+                    ]} />
+                  </div>
+                  <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    <Stat label="No llegan" value={pct(s.reservations.noShowRate)} tone={s.reservations.noShowRate !== null && s.reservations.noShowRate > 0.15 ? "bad" : undefined} hint="No llegaron / (completadas + no llegaron). Solo cuenta las ya cerradas." />
+                    <Stat label="Cancelación" value={pct(s.reservations.cancelRate)} />
+                    <Stat label="Grupo típico" value={s.reservations.avgParty === null ? "—" : `${s.reservations.avgParty.toFixed(1)} personas`} />
+                    <Stat label="Próximos 7 días" value={int(s.reservations.upcoming7d)} hint={s.reservations.upcoming7d > 0 ? `${int(s.reservations.upcomingCovers7d)} comensales` : undefined} />
+                  </div>
+                </Card>
+                <Card title="Reservaciones por día" hint="Por la fecha de la reservación (sin canceladas).">
+                  <Columns values={WEEK_ORDER.map((d) => s.reservations.byWeekday[d] ?? 0)} labels={WEEK_ORDER.map((d) => WEEKDAYS[d]!)} />
+                  <p className="mb-1 mt-4 text-xs font-medium text-slate-500">Por hora</p>
+                  <Columns values={s.reservations.byHour} labels={s.reservations.byHour.map((_, h) => `${h}h`)} />
+                </Card>
+              </div>
+            </>
+          )}
 
           {/* ---- clientes, llamadas, equipo */}
           <div className="grid gap-4 lg:grid-cols-3">

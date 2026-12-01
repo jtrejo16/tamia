@@ -1,4 +1,5 @@
 import { withTenant, type Database, type Tx } from "@empleado/db";
+import { modulesFor } from "@empleado/shared";
 import { sql } from "drizzle-orm";
 import type { PanelContext } from "./types";
 
@@ -21,6 +22,8 @@ export interface Delta {
 
 export interface StatsView {
   range: { days: number; from: string; to: string; timezone: string };
+  /** Modulos del negocio: la pantalla habla de citas, de pedidos y reservaciones, o de ambos. */
+  modules: string[];
   /** Cifras clave con comparacion contra el periodo anterior. */
   headline: {
     inbound: Delta;
@@ -29,6 +32,8 @@ export interface StatsView {
     activeConversations: Delta;
     handoffs: Delta;
     appointmentsCreated: Delta;
+    ordersCreated: Delta;
+    reservationsCreated: Delta;
   };
   messages: {
     inbound: number;
@@ -100,6 +105,46 @@ export interface StatsView {
     byWeekday: number[];
     byHour: number[];
     dailyCreated: Array<{ day: string; count: number }>;
+  };
+  /** Restaurante: pedidos creados en el periodo (por el asistente, por llamada o por cualquier canal). */
+  orders: {
+    created: number;
+    delivered: number;
+    cancelled: number;
+    /** Pedidos que siguen en curso (nuevos, preparando, listos o en camino). */
+    open: number;
+    delivery: number;
+    pickup: number;
+    /** Suma de los pedidos NO cancelados, en pesos (no es facturacion). */
+    sales: number;
+    avgTicket: number | null;
+    /** Envios cobrados en pedidos no cancelados, en pesos. */
+    deliveryFees: number;
+    /** Minutos tipicos entre que entra el pedido y se marca listo. */
+    medianPrepMinutes: number | null;
+    cancelRate: number | null;
+    outcomes: { new: number; preparing: number; ready: number; onTheWay: number; delivered: number; cancelled: number };
+    byChannel: Array<{ channel: string; count: number }>;
+    topDishes: Array<{ name: string; count: number }>;
+    byWeekday: number[];
+    byHour: number[];
+  };
+  /** Restaurante: reservaciones. `created` por fecha de alta; el resto, por la fecha de la reservacion. */
+  reservations: {
+    created: number;
+    byAssistant: number;
+    manual: number;
+    assistantShare: number | null;
+    outcomes: { confirmed: number; seated: number; completed: number; cancelled: number; noShow: number };
+    noShowRate: number | null;
+    cancelRate: number | null;
+    /** Comensales de las reservaciones no canceladas con fecha en el periodo. */
+    covers: number;
+    avgParty: number | null;
+    upcoming7d: number;
+    upcomingCovers7d: number;
+    byWeekday: number[];
+    byHour: number[];
   };
   followUp: {
     remindersSent24h: number;
@@ -183,6 +228,8 @@ interface Core {
   active: number;
   handoffs: number;
   appts: number;
+  orders: number;
+  reservations: number;
 }
 
 /** Mensajes de texto/plantilla de canales de chat (la voz se mide aparte, por llamada). */
@@ -199,7 +246,9 @@ async function core(tx: Tx, tenantId: string, a: Date, b: Date): Promise<Core> {
   );
   const h = await one<{ c: number }>(tx, sql`select count(*)::int as c from handoffs where tenant_id = ${tenantId} and created_at >= ${iso(a)}::timestamptz and created_at < ${iso(b)}::timestamptz`);
   const ap = await one<{ c: number }>(tx, sql`select count(*)::int as c from appointments where tenant_id = ${tenantId} and created_at >= ${iso(a)}::timestamptz and created_at < ${iso(b)}::timestamptz`);
-  return { inbound: n(m.inbound), bot: n(m.bot), human: n(m.human), active: n(m.active), handoffs: n(h.c), appts: n(ap.c) };
+  const od = await one<{ c: number }>(tx, sql`select count(*)::int as c from orders where tenant_id = ${tenantId} and created_at >= ${iso(a)}::timestamptz and created_at < ${iso(b)}::timestamptz`);
+  const rs = await one<{ c: number }>(tx, sql`select count(*)::int as c from reservations where tenant_id = ${tenantId} and created_at >= ${iso(a)}::timestamptz and created_at < ${iso(b)}::timestamptz`);
+  return { inbound: n(m.inbound), bot: n(m.bot), human: n(m.human), active: n(m.active), handoffs: n(h.c), appts: n(ap.c), orders: n(od.c), reservations: n(rs.c) };
 }
 
 // ----------------------------------------------------------------- consulta principal
@@ -219,8 +268,9 @@ export async function getStats(
   const isOwner = ctx.role === "owner";
 
   return withTenant(db, { tenantId: t, userId: ctx.userId }, async (tx) => {
-    const [tenant] = await rows<{ tz: string }>(tx, sql`select timezone as tz from tenants where id = ${t}`);
+    const [tenant] = await rows<{ tz: string; vertical: string; modules: unknown }>(tx, sql`select timezone as tz, vertical, profile->'modules' as modules from tenants where id = ${t}`);
     const tz = tenant?.tz ?? "America/Merida";
+    const modules = modulesFor(tenant?.vertical, tenant?.modules);
 
     const [cur, prev] = [await core(tx, t, from, to), await core(tx, t, prevFrom, from)];
     const delta = (value: number, previous: number): Delta => ({ value, previous });
@@ -421,6 +471,79 @@ export async function getStats(
           ) q`,
     );
 
+    // ---- pedidos (restaurante)
+    const od = await one<Record<string, number | string | null>>(
+      tx,
+      sql`select count(*)::int as created,
+            count(*) filter (where status = 'delivered')::int as delivered,
+            count(*) filter (where status = 'cancelled')::int as cancelled,
+            count(*) filter (where status in ('new', 'preparing', 'ready', 'on_the_way'))::int as open,
+            count(*) filter (where status = 'new')::int as s_new,
+            count(*) filter (where status = 'preparing')::int as s_preparing,
+            count(*) filter (where status = 'ready')::int as s_ready,
+            count(*) filter (where status = 'on_the_way')::int as s_on_the_way,
+            count(*) filter (where mode = 'delivery')::int as delivery,
+            count(*) filter (where status <> 'cancelled')::int as live,
+            coalesce(sum(total_cents) filter (where status <> 'cancelled'), 0) as sales_cents,
+            coalesce(sum(delivery_fee_cents) filter (where status <> 'cancelled'), 0) as fee_cents,
+            percentile_cont(0.5) within group (order by extract(epoch from (ready_at - created_at)) / 60) filter (where ready_at is not null and status <> 'cancelled') as prep_min
+          from orders where tenant_id = ${t} and created_at >= ${A}::timestamptz and created_at < ${B}::timestamptz`,
+    );
+    const odChannels = await rows<{ channel: string; c: number }>(
+      tx,
+      sql`select channel, count(*)::int as c from orders where tenant_id = ${t} and created_at >= ${A}::timestamptz and created_at < ${B}::timestamptz group by channel order by 2 desc`,
+    );
+    const odDishes = await rows<{ name: string; c: number }>(
+      tx,
+      sql`select i.name, sum(i.quantity)::int as c from order_items i join orders o on o.id = i.order_id
+          where o.tenant_id = ${t} and o.status <> 'cancelled' and o.created_at >= ${A}::timestamptz and o.created_at < ${B}::timestamptz
+          group by i.name order by 2 desc, 1 limit 5`,
+    );
+    const odWd = await rows<{ k: number; c: number }>(
+      tx,
+      sql`select extract(dow from created_at at time zone ${tz})::int as k, count(*)::int as c from orders
+          where tenant_id = ${t} and status <> 'cancelled' and created_at >= ${A}::timestamptz and created_at < ${B}::timestamptz group by 1`,
+    );
+    const odHr = await rows<{ k: number; c: number }>(
+      tx,
+      sql`select extract(hour from created_at at time zone ${tz})::int as k, count(*)::int as c from orders
+          where tenant_id = ${t} and status <> 'cancelled' and created_at >= ${A}::timestamptz and created_at < ${B}::timestamptz group by 1`,
+    );
+
+    // ---- reservaciones (restaurante)
+    const rsMade = await one<{ created: number; by_bot: number }>(
+      tx,
+      sql`select count(*)::int as created, count(*) filter (where created_by = 'bot')::int as by_bot
+          from reservations where tenant_id = ${t} and created_at >= ${A}::timestamptz and created_at < ${B}::timestamptz`,
+    );
+    const rsOut = await one<Record<string, number | string | null>>(
+      tx,
+      sql`select
+            count(*) filter (where status = 'confirmed')::int as confirmed,
+            count(*) filter (where status = 'seated')::int as seated,
+            count(*) filter (where status = 'completed')::int as completed,
+            count(*) filter (where status = 'cancelled')::int as cancelled,
+            count(*) filter (where status = 'no_show')::int as no_show,
+            coalesce(sum(party_size) filter (where status <> 'cancelled'), 0) as covers,
+            avg(party_size) filter (where status <> 'cancelled') as avg_party
+          from reservations where tenant_id = ${t} and starts_at >= ${A}::timestamptz and starts_at < ${B}::timestamptz`,
+    );
+    const rsUp = await one<{ total: number; covers: number | string | null }>(
+      tx,
+      sql`select count(*)::int as total, coalesce(sum(party_size), 0) as covers from reservations
+          where tenant_id = ${t} and status in ('confirmed', 'seated') and starts_at >= ${B}::timestamptz and starts_at < ${B}::timestamptz + interval '7 days'`,
+    );
+    const rsWd = await rows<{ k: number; c: number }>(
+      tx,
+      sql`select extract(dow from starts_at at time zone ${tz})::int as k, count(*)::int as c from reservations
+          where tenant_id = ${t} and status <> 'cancelled' and starts_at >= ${A}::timestamptz and starts_at < ${B}::timestamptz group by 1`,
+    );
+    const rsHr = await rows<{ k: number; c: number }>(
+      tx,
+      sql`select extract(hour from starts_at at time zone ${tz})::int as k, count(*)::int as c from reservations
+          where tenant_id = ${t} and status <> 'cancelled' and starts_at >= ${A}::timestamptz and starts_at < ${B}::timestamptz group by 1`,
+    );
+
     // ---- contactos
     const ct = await one<{ total: number; created: number; opted_out: number; marketing: number }>(
       tx,
@@ -476,8 +599,13 @@ export async function getStats(
       done: n(out.done),
     };
 
+    const orderLive = n(od.live);
+    const rsOutcomes = { confirmed: n(rsOut.confirmed), seated: n(rsOut.seated), completed: n(rsOut.completed), cancelled: n(rsOut.cancelled), noShow: n(rsOut.no_show) };
+    const rsTotal = rsOutcomes.confirmed + rsOutcomes.seated + rsOutcomes.completed + rsOutcomes.cancelled + rsOutcomes.noShow;
+
     return {
       range: { days, from: A, to: B, timezone: tz },
+      modules,
       headline: {
         inbound: delta(cur.inbound, prev.inbound),
         botReplies: delta(cur.bot, prev.bot),
@@ -485,6 +613,8 @@ export async function getStats(
         activeConversations: delta(cur.active, prev.active),
         handoffs: delta(cur.handoffs, prev.handoffs),
         appointmentsCreated: delta(cur.appts, prev.appts),
+        ordersCreated: delta(cur.orders, prev.orders),
+        reservationsCreated: delta(cur.reservations, prev.reservations),
       },
       messages: {
         inbound: cur.inbound,
@@ -545,6 +675,39 @@ export async function getStats(
         byWeekday: histogram(7, apWd),
         byHour: histogram(24, apHr),
         dailyCreated: dayKeys(from, to, tz).map((day) => ({ day, count: apDailyMap.get(day) ?? 0 })),
+      },
+      orders: {
+        created: n(od.created),
+        delivered: n(od.delivered),
+        cancelled: n(od.cancelled),
+        open: n(od.open),
+        delivery: n(od.delivery),
+        pickup: n(od.created) - n(od.delivery),
+        sales: n(od.sales_cents) / 100,
+        avgTicket: orderLive > 0 ? n(od.sales_cents) / 100 / orderLive : null,
+        deliveryFees: n(od.fee_cents) / 100,
+        medianPrepMinutes: nOrNull(od.prep_min),
+        cancelRate: rate(n(od.cancelled), n(od.created)),
+        outcomes: { new: n(od.s_new), preparing: n(od.s_preparing), ready: n(od.s_ready), onTheWay: n(od.s_on_the_way), delivered: n(od.delivered), cancelled: n(od.cancelled) },
+        byChannel: odChannels.map((r) => ({ channel: r.channel, count: n(r.c) })),
+        topDishes: odDishes.map((r) => ({ name: r.name, count: n(r.c) })),
+        byWeekday: histogram(7, odWd),
+        byHour: histogram(24, odHr),
+      },
+      reservations: {
+        created: n(rsMade.created),
+        byAssistant: n(rsMade.by_bot),
+        manual: n(rsMade.created) - n(rsMade.by_bot),
+        assistantShare: rate(n(rsMade.by_bot), n(rsMade.created)),
+        outcomes: rsOutcomes,
+        noShowRate: rate(rsOutcomes.noShow, rsOutcomes.noShow + rsOutcomes.completed),
+        cancelRate: rate(rsOutcomes.cancelled, rsTotal),
+        covers: n(rsOut.covers),
+        avgParty: nOrNull(rsOut.avg_party),
+        upcoming7d: n(rsUp.total),
+        upcomingCovers7d: n(rsUp.covers),
+        byWeekday: histogram(7, rsWd),
+        byHour: histogram(24, rsHr),
       },
       followUp: {
         remindersSent24h: n(fu.sent24),
