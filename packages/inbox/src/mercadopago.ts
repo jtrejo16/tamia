@@ -42,7 +42,26 @@ interface RawPreapproval {
   message?: string;
 }
 
-const toPreapproval = (r: RawPreapproval): Preapproval => ({
+interface RawPayment {
+  id?: string | number;
+  status?: string;
+  transaction_amount?: number;
+  debit_date?: string;
+  date_created?: string;
+  payment_method_id?: string;
+  payment?: { status?: string };
+}
+
+/** Un cobro de la suscripcion tal como lo reporta Mercado Pago (approved, rejected, pending, refunded...). */
+export interface SubscriptionPayment {
+  id: string;
+  status: string;
+  amountMxn: number;
+  at: Date;
+  method: string | null;
+}
+
+const toPreapproval =(r: RawPreapproval): Preapproval => ({
   id: String(r.id ?? ""),
   status: r.status ?? "pending",
   initPoint: r.init_point ?? null,
@@ -111,6 +130,20 @@ export class MercadoPagoClient {
 
   async cancelSubscription(id: string): Promise<Preapproval> {
     return toPreapproval(await this.call<RawPreapproval>("PUT", `/preapproval/${encodeURIComponent(id)}`, { status: "cancelled" }));
+  }
+
+  /** Cobros de una suscripcion (los mas recientes primero), para el historial de pagos. */
+  async listPayments(preapprovalId: string): Promise<SubscriptionPayment[]> {
+    const r = await this.call<{ results?: RawPayment[] }>("GET", `/authorized_payments/search?preapproval_id=${encodeURIComponent(preapprovalId)}`);
+    return (r.results ?? [])
+      .map((p): SubscriptionPayment => ({
+        id: String(p.id ?? ""),
+        status: p.payment?.status ?? p.status ?? "unknown",
+        amountMxn: Number(p.transaction_amount ?? 0),
+        at: new Date(p.debit_date ?? p.date_created ?? Date.now()),
+        method: p.payment_method_id ?? null,
+      }))
+      .sort((a, b) => b.at.getTime() - a.at.getTime());
   }
 
   /** Un cobro de la suscripcion: dice a que suscripcion pertenece. */

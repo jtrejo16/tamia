@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/client";
 import type { Serialized } from "@/lib/types";
 import { usePanel } from "./panel-context";
+import { PaymentsList } from "./payments-list";
 import { Alert, Badge, Button, Spinner, cx } from "./ui";
 
 type Data = Serialized<Billing> & { ok: true };
@@ -119,10 +120,17 @@ export function BillingView() {
         {isOwner && sub?.hasCheckout && !comped && sub.status !== "canceled" && (
           <div className="mt-4 flex flex-wrap gap-2">
             <Button variant="secondary" loading={busy === "refresh"} onClick={() => act("refresh")}>Actualizar estado</Button>
-            {sub.cardAuthorized && <Button variant="danger" loading={busy === "cancel"} onClick={() => act("cancel")}>Cancelar suscripción</Button>}
+            <Button variant="danger" loading={busy === "cancel"} onClick={() => act("cancel")}>Cancelar suscripción</Button>
           </div>
         )}
       </section>
+
+      {isOwner && sub?.hasCheckout && !comped && (
+        <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
+          <h2 className="mb-2 font-semibold text-slate-900">Historial de pagos</h2>
+          <PaymentsList url="/api/billing/payments" refreshKey={sub.status} />
+        </section>
+      )}
 
       {!comped && (
         <section>

@@ -1,9 +1,12 @@
 import { GraphAdminClient, WhatsAppApiError, openChannelCredentials } from "@empleado/channels";
 import {
   auditLog,
+  billingApplyPreapproval,
+  subscriptions,
   channels,
   isOperator,
   operatorExtendTrialRow,
+  operatorEndTrialRow,
   operatorSetTrialUntilRow,
   operatorOverviewRows,
   tenants,
@@ -13,7 +16,8 @@ import {
 } from "@empleado/db";
 import { PLANS, accessEndsAt, accessFor, isPlanId, type AccessReason, type SubscriptionFacts, type SubscriptionStatus, type TenantStatus } from "@empleado/shared";
 import { desc, eq, sql } from "drizzle-orm";
-import { getBilling, type BillingView } from "./billing";
+import { cancelSubscription, getBilling, getPaymentHistory, type BillingError, type BillingView } from "./billing";
+import { isMercadoPagoError, type MercadoPagoClient, type SubscriptionPayment } from "./mercadopago";
 import { getCalendarConnection, type CalendarView } from "./google-calendar";
 import { getChannel, type ChannelView } from "./channel";
 import { listSocialChannels, type SocialChannelView } from "./social-connect";
@@ -230,6 +234,30 @@ export async function operatorSupportContext(db: Database, userId: string, tenan
   return t ? { tenantId, userId, role: "owner" } : null;
 }
 
+/** Historial de cobros de un negocio (consultado en vivo a Mercado Pago). Solo operador. */
+export async function operatorPaymentHistory(
+  db: Database,
+  userId: string,
+  tenantId: string,
+  mp: MercadoPagoClient | null,
+): Promise<Success<{ payments: SubscriptionPayment[] }> | Failure<BillingError>> {
+  const ctx = await operatorSupportContext(db, userId, tenantId);
+  if (!ctx) return fail("forbidden");
+  return getPaymentHistory(db, ctx, mp);
+}
+
+/** El operador cancela la renovacion de un negocio (queda en la bitacora del negocio). */
+export async function operatorCancelSubscription(
+  db: Database,
+  userId: string,
+  tenantId: string,
+  mp: MercadoPagoClient | null,
+): Promise<Success | Failure<BillingError>> {
+  const ctx = await operatorSupportContext(db, userId, tenantId);
+  if (!ctx) return fail("forbidden");
+  return cancelSubscription(db, ctx, mp);
+}
+
 /** Deja constancia en la bitacora del negocio de que el operador hizo algo de soporte. */
 export async function logSupportAction(db: Database, ctx: PanelContext, action: string, diff: Record<string, unknown> = {}): Promise<void> {
   await withTenant(db, { tenantId: ctx.tenantId, userId: ctx.userId }, (tx) =>
@@ -262,6 +290,36 @@ export async function operatorSetTrialUntil(db: Database, userId: string, tenant
     if (e instanceof Error && /fecha invalida/.test(`${e.message} ${(e as { cause?: Error }).cause?.message ?? ""}`)) return fail("invalid");
     throw e;
   }
+}
+
+/**
+ * Corta la prueba gratis de un negocio ahora: el asistente deja de responder y no se programa ningun cobro. Si ya habia autorizado
+ * tarjeta, primero se cancela la suscripcion en Mercado Pago (para que no se cobre despues). Solo aplica a suscripciones en prueba.
+ */
+export async function operatorEndTrial(
+  db: Database,
+  userId: string,
+  tenantId: string,
+  mp: MercadoPagoClient | null,
+): Promise<Success | Failure<BillingError | OperatorError>> {
+  const ctx = await operatorSupportContext(db, userId, tenantId);
+  if (!ctx) return fail("forbidden");
+  const [sub] = await withTenant(db, { tenantId, userId }, (tx) =>
+    tx.select({ status: subscriptions.status, preapproval: subscriptions.mpPreapprovalId }).from(subscriptions).where(eq(subscriptions.tenantId, tenantId)),
+  );
+  if (!sub || sub.status !== "trialing") return fail("not_found");
+  try {
+    if (sub.preapproval) {
+      if (!mp) return fail("payments_unavailable");
+      await mp.cancelSubscription(sub.preapproval);
+    }
+  } catch (error) {
+    if (isMercadoPagoError(error)) return fail("provider_error");
+    throw error;
+  }
+  if (!(await operatorEndTrialRow(db, userId, tenantId))) return fail("not_found");
+  if (sub.preapproval) await billingApplyPreapproval(db, { preapprovalId: sub.preapproval, mpStatus: "cancelled", nextPayment: null });
+  return { ok: true };
 }
 
 // ----------------------------------------------------------------- comprobar WhatsApp en vivo

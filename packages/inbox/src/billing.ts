@@ -32,7 +32,7 @@ import { eq } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { applyStarterMenu } from "./starter";
-import { isMercadoPagoError, type MercadoPagoClient } from "./mercadopago";
+import { isMercadoPagoError, type MercadoPagoClient, type SubscriptionPayment } from "./mercadopago";
 import { can, fail, type Failure, type PanelContext, type Success } from "./types";
 
 // ----------------------------------------------------------------- alta (registro publico)
@@ -238,6 +238,26 @@ export async function startCheckout(
       }),
     );
     return { ok: true, url: preapproval.initPoint };
+  } catch (error) {
+    if (isMercadoPagoError(error)) return fail("provider_error");
+    throw error;
+  }
+}
+
+/** Historial de cobros de la suscripcion, consultado en vivo a Mercado Pago (solo la suscripcion actual del negocio). */
+export async function getPaymentHistory(
+  db: Database,
+  ctx: PanelContext,
+  mp: MercadoPagoClient | null,
+): Promise<Success<{ payments: SubscriptionPayment[] }> | Failure<BillingError>> {
+  if (!can(ctx.role, "billing")) return fail("forbidden");
+  if (!mp) return fail("payments_unavailable");
+  const [sub] = await withTenant(db, scope(ctx), (tx) =>
+    tx.select({ id: subscriptions.mpPreapprovalId }).from(subscriptions).where(eq(subscriptions.tenantId, ctx.tenantId)),
+  );
+  if (!sub?.id) return { ok: true, payments: [] };
+  try {
+    return { ok: true, payments: await mp.listPayments(sub.id) };
   } catch (error) {
     if (isMercadoPagoError(error)) return fail("provider_error");
     throw error;

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, usePolling } from "@/lib/client";
 import type { Serialized } from "@/lib/types";
+import { PaymentsList } from "./payments-list";
 import { StatsView } from "./stats-view";
 import { ago, BUCKET, ChannelChips, dayLabel, HEALTH, money, whenLabel } from "./operator-view";
 import { Alert, Badge, Button, Spinner, cx } from "./ui";

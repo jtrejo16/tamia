@@ -479,6 +479,14 @@ export async function operatorSetTrialUntilRow(db: Database, userId: string, ten
   });
 }
 
+/** Termina la prueba gratis ahora (y quita el proximo cobro programado). false si el negocio no esta en prueba. */
+export async function operatorEndTrialRow(db: Database, userId: string, tenantId: string): Promise<boolean> {
+  return asOperator(db, userId, async (tx) => {
+    const rows = await tx.execute<{ ok: boolean }>(sql`select operator_end_trial(${tenantId}) as ok`);
+    return rows[0]?.ok === true;
+  });
+}
+
 /** Ajuste de la plataforma (JSON) o null si no se ha guardado. Lo puede leer cualquier servicio: no guarda datos de clientes. */
 export async function getPlatformSetting(db: Database, key: string): Promise<unknown | null> {
   const rows = await db.execute<{ value: unknown }>(sql`select value from platform_settings where key = ${key}`);

@@ -1,4 +1,4 @@
-import { cancelSubscription, refreshFromProvider, startCheckout } from "@empleado/inbox";
+import { cancelSubscription, getPaymentHistory, refreshFromProvider, startCheckout } from "@empleado/inbox";
 import { authed, failure, readJson, respond } from "@/lib/api";
 import { getDb, getMercadoPago, publicBaseUrl } from "@/lib/server";
 import { getValidSession } from "@/lib/session";
@@ -11,7 +11,7 @@ function testAmount(): number | undefined {
   return Number.isFinite(n) && n >= 1 ? n : undefined;
 }
 
-/** checkout | cancel | refresh — solo el dueño. */
+/** checkout | cancel | refresh | payments — solo el dueño. */
 export const POST = authed<{ action: string }>(async (req, ctx, { action }) => {
   const db = getDb();
   const mp = getMercadoPago();
@@ -25,6 +25,7 @@ export const POST = authed<{ action: string }>(async (req, ctx, { action }) => {
     );
   }
   if (action === "cancel") return respond(await cancelSubscription(db, ctx, mp));
+  if (action === "payments") return respond(await getPaymentHistory(db, ctx, mp));
   if (action === "refresh") return respond(await refreshFromProvider(db, ctx, mp));
   return failure("not_found");
 });
