@@ -155,7 +155,8 @@ export function PanelShell({ info, children }: { info: PanelInfo; children: Reac
             })}
           </nav>
           <div className="space-y-2 border-t border-white/10 p-4">
-            {info.llmMode === "free" && (
+            {/* Solo el operador de la plataforma ve que la IA es gratuita: los clientes no. */}
+            {info.isOperator && info.llmMode === "free" && (
               <Badge tone="amber" className="w-full justify-center py-1">
                 IA gratuita · solo pruebas
               </Badge>
@@ -179,7 +180,7 @@ export function PanelShell({ info, children }: { info: PanelInfo; children: Reac
         <header className="flex items-center justify-between bg-night px-4 py-2.5 text-white lg:hidden">
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold">{info.tenantName}</p>
-            {info.llmMode === "free" && <p className="text-xs text-amber-300">IA gratuita · solo pruebas</p>}
+            {info.isOperator && info.llmMode === "free" && <p className="text-xs text-amber-300">IA gratuita · solo pruebas</p>}
           </div>
           <div className="flex items-center gap-1">
             {info.role === "owner" && <Link href="/facturacion" className="flex min-h-11 items-center rounded-lg px-2 text-xs font-medium text-teal-300 hover:bg-white/10">Plan</Link>}

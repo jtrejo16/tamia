@@ -422,7 +422,7 @@ export async function runAgentTurn(input: RunTurnInput): Promise<TurnResult> {
     console.error("[agent] fallo el turno:", error instanceof Error ? error.message : error);
     try {
       const hint =
-        failure === "llm_429" ? "el modelo de IA está saturado o llegó al límite de uso (modo gratuito)" : failure.startsWith("llm_") ? `el modelo de IA no respondió (${failure})` : "error inesperado en el servidor";
+        failure === "llm_429" ? "el modelo de IA está saturado o llegó al límite de uso" : failure.startsWith("llm_") ? `el modelo de IA no respondió (${failure})` : "error inesperado en el servidor";
       await forceEscalation(ctx, `Falla técnica del asistente (no fue su decisión): ${hint}. Código: ${failure}.`);
     } catch (e) {
       console.error("[agent] tampoco se pudo escalar:", e instanceof Error ? e.message : e);

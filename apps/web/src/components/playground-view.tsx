@@ -93,7 +93,7 @@ export function PlaygroundView() {
 
       {panel.llmMode === "free" && (
         <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
-          Estás usando modelos <strong>gratuitos</strong>: cada respuesta puede tardar hasta un par de minutos y los proveedores pueden registrar lo que escribas. Usa solo datos inventados.
+          Esto es un probador: usa solo datos inventados y no escribas información real de tus clientes. Las respuestas pueden tardar un poco.
         </div>
       )}
 

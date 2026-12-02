@@ -396,7 +396,7 @@ function AgentTab({ config, editable, reload }: TabProps) {
       </Card>
 
       <Card title="Calidad de la inteligencia artificial">
-        {panel.llmMode === "free" && <Alert tone="amber">Ahora mismo el sistema usa modelos <strong>gratuitos de prueba</strong> y este nivel no se aplica. Aun así queda guardado para cuando se active la IA de pago.</Alert>}
+        {panel.isOperator && panel.llmMode === "free" && <Alert tone="amber">Ahora mismo el sistema usa modelos <strong>gratuitos de prueba</strong> y este nivel no se aplica. Aun así queda guardado para cuando se active la IA de pago.</Alert>}
         <Field label="Nivel" hint={TIER_TEXT[f.tier]}>
           <select className={field} value={f.tier} onChange={(e) => setF((p) => ({ ...p, tier: e.target.value as "economico" | "balanceado" | "premium" }))} disabled={!editable}>
             <option value="economico">Económico</option>

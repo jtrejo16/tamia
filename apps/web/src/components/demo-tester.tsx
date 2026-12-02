@@ -139,7 +139,7 @@ export function DemoTester({ signupHref }: { signupHref: string }) {
                 <i className="typing-dot h-1.5 w-1.5 rounded-full bg-ink/50" />
                 <i className="typing-dot h-1.5 w-1.5 rounded-full bg-ink/50" />
               </span>
-              <span className="pr-1 text-xs text-ink/75">La demo usa IA gratuita: puede tardar hasta un minuto.</span>
+              <span className="pr-1 text-xs text-ink/75">Puede tardar hasta un minuto en contestar.</span>
             </div>
           )}
         </div>
