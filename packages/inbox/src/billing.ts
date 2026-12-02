@@ -185,7 +185,7 @@ export async function tenantAccess(db: Database, tenantId: string): Promise<{ al
 
 // ----------------------------------------------------------------- checkout y cancelacion
 
-export type BillingError = "forbidden" | "invalid_plan" | "no_subscription" | "payments_unavailable" | "provider_error" | "comped" | "no_checkout";
+export type BillingError = "forbidden" | "invalid_plan" | "no_subscription" | "payments_unavailable" | "provider_error" | "comped" | "no_checkout" | "has_payments";
 
 /** Crea la suscripcion en Mercado Pago y devuelve el enlace donde el cliente captura su tarjeta. */
 export async function startCheckout(

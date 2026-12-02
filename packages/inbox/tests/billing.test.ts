@@ -51,7 +51,7 @@ async function newBusiness(): Promise<{ ctx: PanelContext; email: string }> {
 }
 
 /** Mercado Pago falso: guarda lo que se le manda y responde como la API real. */
-function fakeMp(state: { status?: string; next?: string; paymentPreapproval?: string } = {}) {
+function fakeMp(state: { status?: string; next?: string; paymentPreapproval?: string; noPayments?: boolean } = {}) {
   const calls: Array<{ method: string; path: string; body: unknown }> = [];
   const fetchFake = (async (url: string | URL | Request, init?: RequestInit) => {
     const u = new URL(String(url));
@@ -62,7 +62,7 @@ function fakeMp(state: { status?: string; next?: string; paymentPreapproval?: st
     if (u.pathname.startsWith("/preapproval/") && init?.method === "PUT") return json({ id: u.pathname.split("/").pop(), status: body.status });
     if (u.pathname.startsWith("/preapproval/")) return json({ id: u.pathname.split("/").pop(), status: state.status ?? "authorized", next_payment_date: state.next ?? "2027-04-10T00:00:00.000Z" });
     if (u.pathname === "/authorized_payments/search")
-      return json({ results: [
+      return json({ results: state.noPayments ? [] : [
         { id: 1, status: "processed", transaction_amount: 799, debit_date: "2026-11-01T00:00:00.000Z", payment_method_id: "card", payment: { status: "approved" } },
         { id: 2, status: "scheduled", transaction_amount: 799, debit_date: "2026-12-01T00:00:00.000Z" },
       ] });
@@ -256,8 +256,31 @@ describe("cobro con Mercado Pago", () => {
     const sub = await subOf(biz.ctx.tenantId);
     expect(sub).toMatchObject({ status: "canceled", cardAuthorized: false, currentPeriodEnd: null });
     expect((await tenantAccess(dbs.app.db, biz.ctx.tenantId)).allowed).toBe(false);
-    // Ya no esta en prueba: no se repite ni se aplica a quien ya es otra cosa.
-    expect(await operatorEndTrial(dbs.app.db, op.ctx.userId, biz.ctx.tenantId, client)).toEqual({ ok: false, error: "not_found" });
+    // Ya cancelado: solo se corta de nuevo si nunca cobraron nada (aqui el MP de prueba reporta un cobro aprobado).
+    expect(await operatorEndTrial(dbs.app.db, op.ctx.userId, biz.ctx.tenantId, client)).toEqual({ ok: false, error: "has_payments" });
+  });
+
+  it("terminar la prueba de un negocio CANCELADO: solo si nunca le cobraron nada", async () => {
+    const op = await newBusiness();
+    await dbs.owner.db.update(users).set({ isOperator: true }).where(eq(users.id, op.ctx.userId));
+    const mk = async (opts: Parameters<typeof fakeMp>[0]) => {
+      const biz = await newBusiness();
+      await operatorChangeStatus(dbs.app.db, op.ctx.userId, biz.ctx.tenantId, "active");
+      const { client } = fakeMp(opts);
+      await startCheckout(dbs.app.db, biz.ctx, client, { plan: "esencial", payerEmail: biz.email, backUrl: "https://x" });
+      await handleMercadoPagoEvent(dbs.app.db, client, { type: "subscription_preapproval", dataId: (await subOf(biz.ctx.tenantId)).mpPreapprovalId! });
+      await cancelSubscription(dbs.app.db, biz.ctx, client);
+      return { biz, client };
+    };
+    const never = await mk({ noPayments: true });
+    expect((await subOf(never.biz.ctx.tenantId)).status).toBe("canceled");
+    expect((await tenantAccess(dbs.app.db, never.biz.ctx.tenantId)).allowed).toBe(true); // sigue con acceso por la prueba
+    expect(await operatorEndTrial(dbs.app.db, op.ctx.userId, never.biz.ctx.tenantId, never.client)).toEqual({ ok: true });
+    expect((await tenantAccess(dbs.app.db, never.biz.ctx.tenantId)).allowed).toBe(false);
+
+    const paid = await mk({});
+    expect(await operatorEndTrial(dbs.app.db, op.ctx.userId, paid.biz.ctx.tenantId, paid.client)).toEqual({ ok: false, error: "has_payments" });
+    expect((await tenantAccess(dbs.app.db, paid.biz.ctx.tenantId)).allowed).toBe(true);
   });
 
   it("solo el dueño inicia el cobro; plan inventado y falta de token se rechazan", async () => {

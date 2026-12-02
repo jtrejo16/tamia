@@ -280,11 +280,27 @@ Se cambian las instrucciones del asistente. Los servicios, las preguntas frecuen
               <Button variant="secondary" className="px-3 py-1.5" loading={busy === "trial"} onClick={() => act("trial", "/api/operator/extend-trial", { days: trialDays }, `Prueba extendida ${trialDays} días ✓`, `¿Extender la prueba de ${c.name} ${trialDays} días?`)}>Extender</Button>
             </div>
           )}
+          {(d.billing.subscription?.status === "trialing" || (d.billing.subscription?.status === "canceled" && c.billing.allowed)) && (
+            <div className="mt-3">
+              <Button variant="danger" className="px-3 py-1.5" loading={busy === "end-trial"} onClick={() => act("end-trial", "/api/operator/end-trial", {}, "Prueba terminada ✓ El asistente ya no responde hasta que elija un plan.", `¿Terminar YA el acceso de prueba de ${c.name}? El asistente deja de responder ahora y, si había autorizado tarjeta, se cancela su suscripción para que no se cobre.`)}>Terminar la prueba ahora</Button>
+            </div>
+          )}
           {d.billing.subscription?.status === "trialing" && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <label className="text-sm text-slate-600" htmlFor="trialUntil">O dejar la prueba hasta el</label>
               <input id="trialUntil" type="date" value={trialUntil} min={tomorrow()} max={inDays(365)} onChange={(e) => setTrialUntil(e.target.value)} className="rounded-lg bg-white px-2 py-1.5 text-sm ring-1 ring-slate-300" />
               <Button variant="secondary" className="px-3 py-1.5" disabled={!trialUntil} loading={busy === "trial-until"} onClick={() => act("trial-until", "/api/operator/trial-until", { until: trialUntil }, `Prueba extendida hasta el ${shortDay(trialUntil)} ✓`, `¿Dejar la prueba de ${c.name} hasta el ${shortDay(trialUntil)} (todo ese día)? También reabre una prueba ya vencida.`)}>Fijar fecha</Button>
+            </div>
+          )}
+          {c.hasCheckout && d.billing.subscription?.status !== "canceled" && (
+            <div className="mt-4">
+              <Button variant="danger" className="px-3 py-1.5" loading={busy === "cancel-sub"} onClick={() => act("cancel-sub", "/api/operator/cancel-subscription", {}, "Suscripción cancelada ✓ Conserva el acceso hasta donde ya estaba cubierto.", `¿Cancelar la suscripción de ${c.name}? No se le volverá a cobrar; conserva el acceso hasta donde ya estaba cubierto.`)}>Cancelar suscripción</Button>
+            </div>
+          )}
+          {c.hasCheckout && (
+            <div className="mt-4 border-t border-slate-100 pt-3">
+              <h3 className="mb-1 text-sm font-semibold text-slate-900">Historial de pagos</h3>
+              <PaymentsList url="/api/operator/payments" body={{ tenantId }} refreshKey={d.billing.subscription?.status} />
             </div>
           )}
         </Card>

@@ -307,11 +307,13 @@ export async function operatorEndTrial(
   const [sub] = await withTenant(db, { tenantId, userId }, (tx) =>
     tx.select({ status: subscriptions.status, preapproval: subscriptions.mpPreapprovalId }).from(subscriptions).where(eq(subscriptions.tenantId, tenantId)),
   );
-  if (!sub || sub.status !== "trialing") return fail("not_found");
+  if (!sub || (sub.status !== "trialing" && sub.status !== "canceled")) return fail("not_found");
   try {
     if (sub.preapproval) {
       if (!mp) return fail("payments_unavailable");
-      await mp.cancelSubscription(sub.preapproval);
+      // Un negocio cancelado solo se corta si nunca cobraron nada: si ya pago, su acceso es suyo.
+      if (sub.status === "canceled" && (await mp.listPayments(sub.preapproval)).some((p) => ["approved", "processed", "refunded", "charged_back"].includes(p.status))) return fail("has_payments");
+      if (sub.status === "trialing") await mp.cancelSubscription(sub.preapproval);
     }
   } catch (error) {
     if (isMercadoPagoError(error)) return fail("provider_error");
