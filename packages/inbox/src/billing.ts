@@ -5,6 +5,7 @@ import {
   billingDueReconciliation,
   billingMarkReconciled,
   billingStatusOf,
+  isOperator,
   signupCreateTenant,
   subscriptions,
   tenants,
@@ -191,12 +192,17 @@ export async function startCheckout(
   db: Database,
   ctx: PanelContext,
   mp: MercadoPagoClient | null,
-  input: { plan: unknown; payerEmail: string; backUrl: string },
+  input: { plan: unknown; payerEmail: string; backUrl: string; testAmountMxn?: number },
 ): Promise<Success<{ url: string }> | Failure<BillingError>> {
   if (!can(ctx.role, "billing")) return fail("forbidden");
   if (!isPlanId(input.plan)) return fail("invalid_plan");
   if (!mp) return fail("payments_unavailable");
   const plan = PLANS[input.plan];
+  // Monto de prueba (p. ej. 1 peso para probar produccion): solo lo aplica si quien cobra es operador y es menor al precio del plan.
+  const testAmount =
+    typeof input.testAmountMxn === "number" && input.testAmountMxn >= 1 && input.testAmountMxn < plan.priceMxn && (await isOperator(db, ctx.userId))
+      ? Math.round(input.testAmountMxn)
+      : null;
 
   const [sub] = await withTenant(db, scope(ctx), (tx) =>
     tx.select().from(subscriptions).where(eq(subscriptions.tenantId, ctx.tenantId)),
@@ -208,7 +214,7 @@ export async function startCheckout(
     // Si queda prueba gratis, el primer cobro es al terminarla.
     const preapproval = await mp.createSubscription({
       reason: `Jovia — plan ${plan.name}`,
-      amountMxn: plan.priceMxn,
+      amountMxn: testAmount ?? plan.priceMxn,
       payerEmail: input.payerEmail,
       externalReference: ctx.tenantId,
       backUrl: input.backUrl,

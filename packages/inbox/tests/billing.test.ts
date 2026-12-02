@@ -197,6 +197,20 @@ describe("cobro con Mercado Pago", () => {
     expect(t!.plan).toBe("esencial");
   });
 
+  it("monto de prueba: solo lo aplica a operadores y nunca por encima del precio del plan", async () => {
+    const op = await newBusiness();
+    await dbs.owner.db.update(users).set({ isOperator: true }).where(eq(users.id, op.ctx.userId));
+    const normal = await newBusiness();
+    const amountOf = async (b: typeof op, testAmountMxn: number) => {
+      const { client, calls } = fakeMp();
+      await startCheckout(dbs.app.db, b.ctx, client, { plan: "esencial", payerEmail: b.email, backUrl: "https://x", testAmountMxn });
+      return (calls.find((c) => c.method === "POST")!.body as Record<string, any>).auto_recurring.transaction_amount;
+    };
+    expect(await amountOf(op, 1)).toBe(1);
+    expect(await amountOf(normal, 1)).toBe(799);
+    expect(await amountOf(op, 5000)).toBe(799);
+  });
+
   it("solo el dueño inicia el cobro; plan inventado y falta de token se rechazan", async () => {
     const { ctx, email } = await newBusiness();
     const { client } = fakeMp();

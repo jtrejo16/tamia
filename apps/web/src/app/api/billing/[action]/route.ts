@@ -5,6 +5,12 @@ import { getValidSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
+/** BILLING_TEST_PRICE_MXN: cobra ese monto (solo a operadores) para probar produccion con 1 peso. Quitar la variable al terminar. */
+function testAmount(): number | undefined {
+  const n = Number(process.env.BILLING_TEST_PRICE_MXN?.trim());
+  return Number.isFinite(n) && n >= 1 ? n : undefined;
+}
+
 /** checkout | cancel | refresh — solo el dueño. */
 export const POST = authed<{ action: string }>(async (req, ctx, { action }) => {
   const db = getDb();
@@ -15,7 +21,7 @@ export const POST = authed<{ action: string }>(async (req, ctx, { action }) => {
     if (!valid) return failure("unauthorized");
     const base = publicBaseUrl(req.nextUrl.origin);
     return respond(
-      await startCheckout(db, ctx, mp, { plan: body.plan, payerEmail: valid.state.email, backUrl: `${base}/facturacion?volvio=1` }),
+      await startCheckout(db, ctx, mp, { plan: body.plan, payerEmail: valid.state.email, backUrl: `${base}/facturacion?volvio=1`, testAmountMxn: testAmount() }),
     );
   }
   if (action === "cancel") return respond(await cancelSubscription(db, ctx, mp));

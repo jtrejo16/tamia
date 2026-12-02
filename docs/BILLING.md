@@ -24,6 +24,7 @@ Regla única (`accessFor`, en `packages/shared/src/plans.ts`), usada por el work
 |---|---|
 | `MERCADOPAGO_ACCESS_TOKEN` | Crear/consultar/cancelar suscripciones. Empieza con el de **prueba**. |
 | `MERCADOPAGO_WEBHOOK_SECRET` | Clave secreta del webhook (verifica la firma). |
+| `BILLING_TEST_PRICE_MXN` | (Solo para probar en producción) Si se pone, el checkout de un **operador** cobra ese monto (p. ej. `1`) en vez del precio del plan; a los demás clientes no les afecta. **Quitarla al terminar la prueba.** |
 | `PUBLIC_BASE_URL` | Dirección pública del panel, sin ruta. Mercado Pago regresa al cliente a `/facturacion`. |
 
 Webhook en Mercado Pago: `https://TU-DOMINIO/api/billing/webhook`, eventos *Planes y suscripciones* y *Pagos de suscripciones*.
