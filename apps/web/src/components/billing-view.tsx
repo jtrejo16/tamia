@@ -117,10 +117,10 @@ export function BillingView() {
           </p>
         )}
         {comped && <p className="mt-2 text-sm text-slate-600">Tu negocio tiene una cortesía: no requiere pago.</p>}
-        {isOwner && sub?.hasCheckout && !comped && sub.status !== "canceled" && (
+        {isOwner && sub?.hasCheckout && !comped && (
           <div className="mt-4 flex flex-wrap gap-2">
             <Button variant="secondary" loading={busy === "refresh"} onClick={() => act("refresh")}>Actualizar estado</Button>
-            <Button variant="danger" loading={busy === "cancel"} onClick={() => act("cancel")}>Cancelar suscripción</Button>
+            {sub.status !== "canceled" && <Button variant="danger" loading={busy === "cancel"} onClick={() => act("cancel")}>Cancelar suscripción</Button>}
           </div>
         )}
       </section>

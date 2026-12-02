@@ -246,6 +246,13 @@
       "when": 1796239813473,
       "tag": "0034_operator_end_trial_canceled",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796240844208,
+      "tag": "0035_reconcile_canceled_checkout",
+      "breakpoints": true
     }
   ]
 }

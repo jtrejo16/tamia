@@ -292,6 +292,11 @@ Se cambian las instrucciones del asistente. Los servicios, las preguntas frecuen
               <Button variant="secondary" className="px-3 py-1.5" disabled={!trialUntil} loading={busy === "trial-until"} onClick={() => act("trial-until", "/api/operator/trial-until", { until: trialUntil }, `Prueba extendida hasta el ${shortDay(trialUntil)} ✓`, `¿Dejar la prueba de ${c.name} hasta el ${shortDay(trialUntil)} (todo ese día)? También reabre una prueba ya vencida.`)}>Fijar fecha</Button>
             </div>
           )}
+          {c.hasCheckout && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button variant="secondary" className="px-3 py-1.5" loading={busy === "refresh-sub"} onClick={() => act("refresh-sub", "/api/operator/refresh-subscription", {}, "Estado actualizado con Mercado Pago ✓")}>Actualizar estado con Mercado Pago</Button>
+            </div>
+          )}
           {c.hasCheckout && d.billing.subscription?.status !== "canceled" && (
             <div className="mt-4">
               <Button variant="danger" className="px-3 py-1.5" loading={busy === "cancel-sub"} onClick={() => act("cancel-sub", "/api/operator/cancel-subscription", {}, "Suscripción cancelada ✓ Conserva el acceso hasta donde ya estaba cubierto.", `¿Cancelar la suscripción de ${c.name}? No se le volverá a cobrar; conserva el acceso hasta donde ya estaba cubierto.`)}>Cancelar suscripción</Button>

@@ -243,7 +243,7 @@ describe("cobro con Mercado Pago", () => {
     const biz = await newBusiness();
     const op = await newBusiness();
     await dbs.owner.db.update(users).set({ isOperator: true }).where(eq(users.id, op.ctx.userId));
-    const { client, calls } = fakeMp();
+    const { client, calls } = fakeMp({ noPayments: true });
     await operatorChangeStatus(dbs.app.db, op.ctx.userId, biz.ctx.tenantId, "active");
     await startCheckout(dbs.app.db, biz.ctx, client, { plan: "esencial", payerEmail: biz.email, backUrl: "https://x" });
     const pre = (await subOf(biz.ctx.tenantId)).mpPreapprovalId!;
@@ -256,8 +256,15 @@ describe("cobro con Mercado Pago", () => {
     const sub = await subOf(biz.ctx.tenantId);
     expect(sub).toMatchObject({ status: "canceled", cardAuthorized: false, currentPeriodEnd: null });
     expect((await tenantAccess(dbs.app.db, biz.ctx.tenantId)).allowed).toBe(false);
-    // Ya cancelado: solo se corta de nuevo si nunca cobraron nada (aqui el MP de prueba reporta un cobro aprobado).
-    expect(await operatorEndTrial(dbs.app.db, op.ctx.userId, biz.ctx.tenantId, client)).toEqual({ ok: false, error: "has_payments" });
+    // Ya cancelado y sin cobros: ya no esta en prueba ni tiene acceso que cortar, pero tampoco falla.
+    expect((await operatorEndTrial(dbs.app.db, op.ctx.userId, biz.ctx.tenantId, client)).ok).toBe(true);
+
+    // En prueba pero con un cobro aprobado: NO se corta.
+    const { client: paidMp } = fakeMp({});
+    const pb = await newBusiness();
+    await startCheckout(dbs.app.db, pb.ctx, paidMp, { plan: "esencial", payerEmail: pb.email, backUrl: "https://x" });
+    expect(await operatorEndTrial(dbs.app.db, op.ctx.userId, pb.ctx.tenantId, paidMp)).toEqual({ ok: false, error: "has_payments" });
+    expect((await subOf(pb.ctx.tenantId)).status).toBe("trialing");
   });
 
   it("terminar la prueba de un negocio CANCELADO: solo si nunca le cobraron nada", async () => {
@@ -481,11 +488,20 @@ describe("conciliacion periodica con Mercado Pago (red de seguridad si se pierde
     expect(again.asked).not.toContain(id);
   });
 
-  it("no consulta cortesias, canceladas ni checkouts viejos sin confirmar", async () => {
+  it("un cancelado que se vuelve a suscribir se reactiva por conciliacion aunque se pierda el aviso", async () => {
+    const biz = await withCheckout();
+    await dbs.owner.db.update(subscriptions).set({ status: "canceled", cardAuthorized: false, trialEndsAt: new Date(Date.now() - 86_400_000), currentPeriodEnd: null }).where(eq(subscriptions.tenantId, biz.ctx.tenantId));
+    const { client, asked } = mpByIds({ [biz.id]: { status: "authorized", next: "2027-02-01T00:00:00.000Z" } });
+    await reconcile(client);
+    expect(asked).toContain(biz.id);
+    expect(await subOf(biz.ctx.tenantId)).toMatchObject({ status: "active", cardAuthorized: true });
+  });
+
+  it("no consulta cortesias, canceladas viejas ni checkouts viejos sin confirmar", async () => {
     const comped = await withCheckout();
     await dbs.owner.db.update(subscriptions).set({ status: "comped" }).where(eq(subscriptions.tenantId, comped.ctx.tenantId));
     const canceled = await withCheckout();
-    await dbs.owner.db.update(subscriptions).set({ status: "canceled" }).where(eq(subscriptions.tenantId, canceled.ctx.tenantId));
+    await dbs.owner.db.update(subscriptions).set({ status: "canceled", updatedAt: new Date(Date.now() - 10 * 86_400_000) }).where(eq(subscriptions.tenantId, canceled.ctx.tenantId));
     const stale = await withCheckout();
     await dbs.owner.db.update(subscriptions).set({ updatedAt: new Date(Date.now() - 10 * 86_400_000) }).where(eq(subscriptions.tenantId, stale.ctx.tenantId));
 

@@ -16,7 +16,7 @@ import {
 } from "@empleado/db";
 import { PLANS, accessEndsAt, accessFor, isPlanId, type AccessReason, type SubscriptionFacts, type SubscriptionStatus, type TenantStatus } from "@empleado/shared";
 import { desc, eq, sql } from "drizzle-orm";
-import { cancelSubscription, getBilling, getPaymentHistory, type BillingError, type BillingView } from "./billing";
+import { cancelSubscription, getBilling, getPaymentHistory, refreshFromProvider, type BillingError, type BillingView } from "./billing";
 import { isMercadoPagoError, type MercadoPagoClient, type SubscriptionPayment } from "./mercadopago";
 import { getCalendarConnection, type CalendarView } from "./google-calendar";
 import { getChannel, type ChannelView } from "./channel";
@@ -246,6 +246,18 @@ export async function operatorPaymentHistory(
   return getPaymentHistory(db, ctx, mp);
 }
 
+/** El operador pide a Mercado Pago el estado real de la suscripcion de un negocio y lo aplica (por si se perdio un aviso). */
+export async function operatorRefreshSubscription(
+  db: Database,
+  userId: string,
+  tenantId: string,
+  mp: MercadoPagoClient | null,
+): Promise<Success | Failure<BillingError>> {
+  const ctx = await operatorSupportContext(db, userId, tenantId);
+  if (!ctx) return fail("forbidden");
+  return refreshFromProvider(db, ctx, mp);
+}
+
 /** El operador cancela la renovacion de un negocio (queda en la bitacora del negocio). */
 export async function operatorCancelSubscription(
   db: Database,
@@ -311,8 +323,8 @@ export async function operatorEndTrial(
   try {
     if (sub.preapproval) {
       if (!mp) return fail("payments_unavailable");
-      // Un negocio cancelado solo se corta si nunca cobraron nada: si ya pago, su acceso es suyo.
-      if (sub.status === "canceled" && (await mp.listPayments(sub.preapproval)).some((p) => ["approved", "processed", "refunded", "charged_back"].includes(p.status))) return fail("has_payments");
+      // Solo se corta si nunca le cobraron nada (en prueba o ya cancelado): si ya pago, su acceso es suyo.
+      if ((await mp.listPayments(sub.preapproval)).some((p) => ["approved", "processed", "refunded", "charged_back"].includes(p.status))) return fail("has_payments");
       if (sub.status === "trialing") await mp.cancelSubscription(sub.preapproval);
     }
   } catch (error) {
