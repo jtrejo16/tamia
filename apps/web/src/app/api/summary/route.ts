@@ -1,5 +1,6 @@
 import { countNewOrders, countUpcomingReservationsToday, getBilling, getOnboarding, listApprovals, listConversations } from "@empleado/inbox";
 import { NextResponse } from "next/server";
+import { accessBanner } from "@/lib/access-banner";
 import { authed } from "@/lib/api";
 import { getDb, getMercadoPago, workerAlive } from "@/lib/server";
 
@@ -32,7 +33,7 @@ export const GET = authed(async (_req, ctx) => {
   const access = {
     allowed: billing.access.allowed,
     reason: billing.access.reason,
-    trialEndsAt: billing.subscription?.trialEndsAt?.toISOString() ?? null,
+    banner: accessBanner(billing),
   };
   return NextResponse.json({ ok: true, attention: attention.length, approvals: approvals.length, orders, reservations, setup, worker, access });
 });

@@ -76,14 +76,19 @@ const ACCESS_TEXT: Record<string, string> = {
   canceled: "La suscripción está cancelada.",
 };
 
-/** Aviso discreto cuando quedan pocos dias de prueba. */
-function TrialNote({ iso, owner }: { iso: string; owner: boolean }) {
-  const days = Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000);
-  if (days > 5 || days < 0) return null;
+/** Aviso discreto: pocos dias de prueba sin plan elegido, o suscripcion cancelada cuyo acceso sigue corriendo. */
+function TrialNote({ banner, owner }: { banner: { kind: "trial" | "canceled"; endsAt: string }; owner: boolean }) {
+  const end = new Date(banner.endsAt);
+  const days = Math.ceil((end.getTime() - Date.now()) / 86_400_000);
+  const when = days <= 0 ? "hoy" : `en ${days} día${days === 1 ? "" : "s"}`;
+  if (banner.kind === "trial" && (days > 5 || days < 0)) return null;
+  const date = end.toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
   return (
     <div className="border-b border-sky-200 bg-sky-50 px-4 py-1.5 text-sm text-sky-900">
-      Tu prueba gratis termina {days <= 0 ? "hoy" : `en ${days} día${days === 1 ? "" : "s"}`}.{" "}
-      {owner && <Link href="/facturacion" className="font-semibold underline">Elegir plan</Link>}
+      {banner.kind === "trial"
+        ? <>Tu prueba gratis termina {when}.</>
+        : <>Cancelaste tu suscripción: tu asistente sigue activo hasta el <strong>{date}</strong> ({when}).</>}{" "}
+      {owner && <Link href="/facturacion" className="font-semibold underline">{banner.kind === "trial" ? "Elegir plan" : "Reactivar"}</Link>}
     </div>
   );
 }
@@ -92,7 +97,7 @@ export function PanelShell({ info, children }: { info: PanelInfo; children: Reac
   const pathname = usePathname();
   const baseNav = useMemo(() => navFor(info.modules), [info.modules]);
   useLiveUpdates();
-  const { data: counts } = usePolling<{ ok: true; attention: number; approvals: number; orders?: number; reservations?: number; setup?: number; worker: boolean; access?: { allowed: boolean; reason: string; trialEndsAt: string | null } }>("/api/summary", 6000);
+  const { data: counts } = usePolling<{ ok: true; attention: number; approvals: number; orders?: number; reservations?: number; setup?: number; worker: boolean; access?: { allowed: boolean; reason: string; banner: { kind: "trial" | "canceled"; endsAt: string } | null } }>("/api/summary", 6000);
   // «Primeros pasos» va primero mientras el avance no llegue a 100 %.
   const nav = useMemo(() => (counts?.setup !== undefined && counts.setup < 100 ? [SETUP_ITEM, ...baseNav] : baseNav), [baseNav, counts?.setup]);
   // La del servidor al cargar la pagina; la del resumen la mantiene al dia sin recargar (por ejemplo, al pagar).
@@ -202,7 +207,7 @@ export function PanelShell({ info, children }: { info: PanelInfo; children: Reac
               )}
             </div>
           )}
-          {access.allowed && access.trialEndsAt && <TrialNote iso={access.trialEndsAt} owner={info.role === "owner"} />}
+          {access.allowed && access.banner && <TrialNote banner={access.banner} owner={info.role === "owner"} />}
           {sendingDown && (
             <div role="alert" className="border-b border-amber-300 bg-amber-100 px-4 py-2 text-sm text-amber-900">
               <strong>El servicio de envío de WhatsApp está detenido.</strong> Lo que escribas o apruebes queda en cola y llegará al cliente cuando se reanude.

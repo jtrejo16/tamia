@@ -2,6 +2,7 @@ import { isOperator } from "@empleado/db";
 import { getBilling } from "@empleado/inbox";
 import { redirect } from "next/navigation";
 import { PanelShell } from "@/components/panel-shell";
+import { accessBanner } from "@/lib/access-banner";
 import { effectiveLlmMode, getDb, getMercadoPago } from "@/lib/server";
 import { requireValidSession } from "@/lib/session";
 
@@ -30,7 +31,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         access: {
           allowed: billing.access.allowed,
           reason: billing.access.reason,
-          trialEndsAt: billing.subscription?.trialEndsAt?.toISOString() ?? null,
+          banner: accessBanner(billing),
         },
       }}
     >
