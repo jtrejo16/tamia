@@ -97,6 +97,36 @@ describe("procesador de mensajes entrantes", () => {
     expect(enqueued).toHaveLength(1);
   });
 
+  it("coexistencia: lo que el dueño escribe desde su celular se guarda y pausa al asistente", async () => {
+    const limiter = { allow: vi.fn().mockResolvedValue(true) };
+    const { w, llm, enqueued, process, job } = await setup([{ text: "no deberia salir" }], limiter);
+    const echo = job({ id: "wamid.DUENO1", text: "Hola Ana, yo te atiendo", timestamp: Math.floor(NOW.getTime() / 1000) }, { fromOwner: true });
+    const result = await process(echo);
+    expect(result).toMatchObject({ status: "processed", action: "none", reason: "owner_message", queued: [] });
+    expect(limiter.allow).not.toHaveBeenCalled();
+
+    const [saved] = await dbs.owner.db.select().from(messages).where(and(eq(messages.conversationId, w.conversationId), eq(messages.externalId, "wamid.DUENO1")));
+    expect(saved).toMatchObject({ direction: "out", sender: "human", body: "Hola Ana, yo te atiendo", status: "sent" });
+    const [conv] = await dbs.owner.db.select().from(conversations).where(eq(conversations.id, w.conversationId));
+    expect(conv!.state).toBe("human");
+    expect(conv!.assignedUserId).toBeNull();
+
+    // El cliente contesta: el asistente no interviene mientras el dueño atiende.
+    const reply = await process(job({ text: "Perfecto, gracias" }));
+    expect(reply).toMatchObject({ status: "processed", action: "none", reason: "human_has_control" });
+    expect(llm.requests).toHaveLength(0);
+    expect(enqueued).toHaveLength(0);
+  });
+
+  it("coexistencia: un eco repetido no se guarda dos veces", async () => {
+    const { w, process, job } = await setup();
+    const echo = job({ id: "wamid.DUENO2", text: "Va" }, { fromOwner: true });
+    await process(echo);
+    await process(echo);
+    const rows = await dbs.owner.db.select().from(messages).where(and(eq(messages.conversationId, w.conversationId), eq(messages.externalId, "wamid.DUENO2")));
+    expect(rows).toHaveLength(1);
+  });
+
   it("el limite por cliente corta antes de gastar IA", async () => {
     const limiter = { allow: vi.fn().mockResolvedValue(false) };
     const { llm, enqueued, process, job, w } = await setup(undefined, limiter);

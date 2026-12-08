@@ -98,13 +98,26 @@ function normalizeStatus(raw: Obj): StatusEvent | null {
 
 /** Convierte el JSON crudo de Meta en eventos simples. Tolera campos desconocidos. */
 export function parseWebhookPayload(json: unknown): ParsedWebhook {
-  const out: ParsedWebhook = { messages: [], statuses: [], ignored: 0 };
+  const out: ParsedWebhook = { messages: [], statuses: [], ownerEchoes: [], ignored: 0 };
   if (!isObj(json) || json.object !== "whatsapp_business_account") return out;
 
   for (const entry of arr(json.entry)) {
     if (!isObj(entry)) continue;
     for (const change of arr(entry.changes)) {
       if (!isObj(change)) continue;
+
+      // Coexistencia: lo que el dueño escribe desde la app del celular. `from` es el negocio y `to` el cliente.
+      if (change.field === "smb_message_echoes" && isObj(change.value)) {
+        const phoneNumberId = isObj(change.value.metadata) ? str(change.value.metadata.phone_number_id) : undefined;
+        for (const m of arr(change.value.message_echoes)) {
+          const customer = isObj(m) ? str(m.to) : undefined;
+          const message = isObj(m) && customer && phoneNumberId ? normalizeMessage({ ...m, from: customer }) : null;
+          if (message && phoneNumberId) out.ownerEchoes.push({ phoneNumberId, message });
+          else out.ignored++;
+        }
+        continue;
+      }
+
       if (change.field !== "messages" || !isObj(change.value)) {
         out.ignored++;
         continue;

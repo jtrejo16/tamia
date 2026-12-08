@@ -62,6 +62,37 @@ describe("firma X-Hub-Signature-256", () => {
 });
 
 describe("lectura del payload de Meta", () => {
+  it("coexistencia: lo que el dueño escribe desde su celular sale como eco, con el cliente en from", () => {
+    const parsed = parseWebhookPayload({
+      object: "whatsapp_business_account",
+      entry: [
+        {
+          id: "WABA",
+          changes: [
+            {
+              field: "smb_message_echoes",
+              value: {
+                messaging_product: "whatsapp",
+                metadata: { phone_number_id: PNID, display_phone_number: "5219844790350" },
+                message_echoes: [
+                  { from: "5219844790350", to: "5219841112222", id: "wamid.ECO1", timestamp: "1767225700", type: "text", text: { body: "Hola, yo te atiendo" } },
+                  { from: "5219844790350", id: "sin-destino", type: "text", text: { body: "x" } },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    expect(parsed.messages).toEqual([]);
+    expect(parsed.ownerEchoes).toHaveLength(1);
+    expect(parsed.ownerEchoes[0]).toMatchObject({
+      phoneNumberId: PNID,
+      message: { id: "wamid.ECO1", from: "5219841112222", type: "text", text: "Hola, yo te atiendo", timestamp: 1767225700 },
+    });
+    expect(parsed.ignored).toBe(1);
+  });
+
   it("normaliza un texto con el nombre del perfil", () => {
     const parsed = parseWebhookPayload(envelope(textMessage("wamid.X", "¿Cuánto cuesta?")));
     expect(parsed.messages).toHaveLength(1);

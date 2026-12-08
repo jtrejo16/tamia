@@ -122,6 +122,21 @@ export function createWhatsAppWebhook(deps: WebhookDeps): WebhookHandlers {
             message: item.message,
           });
         }
+        // Coexistencia: el dueño escribio desde su celular. Viaja por la misma cola de entrada, marcado.
+        for (const item of parsed.ownerEchoes) {
+          const channel = await resolve(item.phoneNumberId);
+          if (!channel) {
+            log("webhook.unknown_number", { phoneNumberId: item.phoneNumberId });
+            continue;
+          }
+          await deps.enqueueInbound({
+            tenantId: channel.tenantId,
+            channelId: channel.channelId,
+            phoneNumberId: item.phoneNumberId,
+            fromOwner: true,
+            message: item.message,
+          });
+        }
         for (const item of parsed.statuses) {
           const channel = await resolve(item.phoneNumberId);
           if (!channel) continue;
@@ -139,6 +154,7 @@ export function createWhatsAppWebhook(deps: WebhookDeps): WebhookHandlers {
       log("webhook.accepted", {
         messages: parsed.messages.length,
         statuses: parsed.statuses.length,
+        ownerEchoes: parsed.ownerEchoes.length,
         ignored: parsed.ignored,
       });
       return text("OK", 200);

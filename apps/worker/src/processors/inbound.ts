@@ -1,4 +1,4 @@
-import { ensureConversation, runAgentTurn } from "@empleado/agent";
+import { ensureConversation, recordOwnerMessage, runAgentTurn } from "@empleado/agent";
 import { tenantAccess } from "@empleado/inbox";
 import { parseReminderPayload, type InboundJobData, type OutboundJobData } from "@empleado/channels";
 import type { Database } from "@empleado/db";
@@ -39,6 +39,25 @@ export function createInboundProcessor(deps: InboundDeps) {
 
   return async (job: InboundJobData): Promise<InboundResult> => {
     const { tenantId, channelId, message } = job;
+
+    // Coexistencia: el dueño le escribio al cliente desde su celular. No cuenta contra el tope de mensajes ni gasta IA:
+    // solo se guarda y el asistente se pausa en esa conversacion.
+    if (job.fromOwner) {
+      const ref = await ensureConversation(deps.db, { tenantId, channelId, phone: `+${message.from}` });
+      return deps.lock.withLock(`conv:${ref.conversationId}`, async () => {
+        const recorded = await recordOwnerMessage(deps.db, {
+          tenantId,
+          conversationId: ref.conversationId,
+          externalMessageId: message.id,
+          type: message.type,
+          text: message.text,
+          mediaUrl: message.mediaUrl ?? (message.mediaId ? `wa-media:${message.mediaId}` : undefined),
+          at: new Date(message.timestamp * 1000),
+        });
+        log("inbound.owner_message", { tenantId, conversationId: ref.conversationId, recorded });
+        return { status: "processed" as const, action: "none" as const, queued: [], escalated: false, reason: "owner_message" };
+      });
+    }
 
     const allowed = await deps.limiter.allow(
       `inbound:${tenantId}:${message.from}`,

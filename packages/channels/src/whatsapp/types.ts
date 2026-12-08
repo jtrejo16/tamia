@@ -42,6 +42,11 @@ export interface StatusEvent {
 export interface ParsedWebhook {
   messages: Array<{ phoneNumberId: string; contactName?: string; message: InboundMessage }>;
   statuses: Array<{ phoneNumberId: string; status: StatusEvent }>;
+  /**
+   * Mensajes que el DUEÑO escribio desde la app WhatsApp Business del celular (coexistencia, campo `smb_message_echoes`).
+   * `message.from` es el cliente al que se le escribio, no el negocio.
+   */
+  ownerEchoes: Array<{ phoneNumberId: string; message: InboundMessage }>;
   /** Eventos que no requieren accion (reacciones, tipos no soportados, otros campos). */
   ignored: number;
 }
@@ -56,6 +61,11 @@ export interface InboundJobData {
   /** phone_number_id (WhatsApp), id de la pagina (Messenger) o de la cuenta (Instagram). */
   phoneNumberId: string;
   contactName?: string;
+  /**
+   * El mensaje lo escribio el dueño desde su celular (coexistencia): se guarda como mensaje de una persona y
+   * el asistente se pausa en esa conversacion. `message.from` sigue siendo el cliente.
+   */
+  fromOwner?: boolean;
   message: InboundMessage;
 }
 

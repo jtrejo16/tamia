@@ -49,3 +49,24 @@ En la app de Meta agrega, en **Inicio de sesión con Facebook → URI de redirec
 El panel ya recibe los avisos de Meta en **`/api/webhooks/whatsapp`** (WhatsApp, Messenger e Instagram). Una sola dirección pública sirve para todo: en la app de Meta, para los productos **WhatsApp**, **Messenger** (*Page*) e **Instagram**, usa la URL `https://TU-DOMINIO/api/webhooks/whatsapp` y el mismo token de verificación (`WHATSAPP_VERIFY_TOKEN`).
 
 La ruta solo valida la firma, identifica al negocio y **encola**; la IA y el envío los hace el worker (`pnpm wa:worker`), que debe estar corriendo. El servidor de webhook propio del worker (`/webhooks/whatsapp`, puerto 3001) sigue existiendo para pruebas locales, pero ya no hace falta exponerlo.
+
+## Coexistencia: el dueño sigue usando la app WhatsApp Business en su celular
+
+Con la **coexistencia** de Meta, el mismo número funciona a la vez en la app WhatsApp Business del celular y en la API (donde contesta Jovia).
+
+**Qué hace Jovia hoy (verificado solo con pruebas automáticas, no con Meta real):**
+- Recibe el campo de webhook `smb_message_echoes`: lo que el dueño escribe desde el celular.
+- Lo guarda en la conversación como mensaje de una persona (`sender = human`, estado `sent`), con el wamid de Meta para no duplicarlo.
+- La conversación pasa a manos humanas: el asistente **deja de contestar** a ese cliente y los borradores pendientes se descartan. No gasta IA ni cuenta contra el tope de mensajes por hora.
+- El asistente retoma cuando se la devuelven desde el panel, o cuando el cliente vuelve a escribir y el equipo lleva `humanResumeHours` (4 por defecto) sin escribirle.
+
+**Lo que falta para usarlo en producción:**
+1. En la app de Meta, suscribir el webhook de WhatsApp al campo **`smb_message_echoes`** (además de `messages`).
+2. Conectar el número con el flujo de coexistencia de Meta (Embedded Signup con QR desde la app WhatsApp Business). Hoy el panel no tiene ese flujo.
+3. Confirmar con Meta que la coexistencia está disponible en México y probarla con un número real.
+
+**Pendiente (no implementado):** historial (`history`) y contactos (`smb_app_state_sync`) que Meta sincroniza al conectar.
+
+**Avisos para el dueño:**
+- Debe **apagar el mensaje de bienvenida y el de ausencia** de la app WhatsApp Business: se envían desde la app, llegan como eco y pausarían al asistente en cada cliente nuevo.
+- Debe abrir la app en el celular al menos cada ~13 días o Meta desactiva la coexistencia.

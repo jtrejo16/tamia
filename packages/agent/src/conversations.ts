@@ -1,4 +1,4 @@
-import { channels, contactIdentities, contacts, conversations, withTenant, type Database } from "@empleado/db";
+import { approvals, channels, contactIdentities, contacts, conversations, messages, withTenant, type Database } from "@empleado/db";
 import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import { phoneVariants } from "./contact-match";
 
@@ -124,5 +124,66 @@ export async function ensureConversation(
       .values({ tenantId: input.tenantId, contactId: contact!.id, channelId: channel.id })
       .returning();
     return { conversationId: created!.id, contactId: contact!.id, channelId: channel.id };
+  });
+}
+
+export interface OwnerMessageInput {
+  tenantId: string;
+  conversationId: string;
+  /** wamid del mensaje: evita guardarlo dos veces si Meta repite el aviso o si ya lo mandamos nosotros. */
+  externalMessageId: string;
+  type: "text" | "audio" | "image" | "document" | "location" | "interactive";
+  text: string;
+  mediaUrl?: string;
+  /** Cuando lo escribio el dueño (hora de Meta). */
+  at?: Date;
+}
+
+/**
+ * Coexistencia: el dueño le escribio al cliente desde la app WhatsApp Business de su celular.
+ * Se guarda como mensaje de una persona, la conversacion pasa a manos humanas (el asistente deja de contestar
+ * hasta que se la devuelvan o el equipo lleve `humanResumeHours` sin escribir) y los borradores pendientes se descartan.
+ * Devuelve false si ya estaba guardado (repeticion del aviso, o mensaje que mando el propio sistema).
+ */
+export async function recordOwnerMessage(db: Database, input: OwnerMessageInput): Promise<boolean> {
+  const now = input.at ?? new Date();
+  return withTenant(db, { tenantId: input.tenantId }, async (tx) => {
+    const [conversation] = await tx.select().from(conversations).where(eq(conversations.id, input.conversationId));
+    if (!conversation) throw new Error("Conversacion no encontrada");
+
+    const saved = await tx
+      .insert(messages)
+      .values({
+        tenantId: input.tenantId,
+        conversationId: input.conversationId,
+        channelId: conversation.channelId,
+        direction: "out",
+        sender: "human",
+        type: input.type,
+        body: input.text || null,
+        mediaUrl: input.mediaUrl ?? null,
+        externalId: input.externalMessageId,
+        status: "sent",
+        createdAt: now,
+      })
+      .onConflictDoNothing()
+      .returning({ id: messages.id });
+    if (saved.length === 0) return false;
+
+    await tx
+      .update(conversations)
+      .set({
+        state: "human",
+        // Lo atiende el dueño desde el celular: sin usuario del panel asignado hasta que alguien tome el control ahi.
+        assignedUserId: conversation.state === "human" ? conversation.assignedUserId : null,
+        lastMessageAt: now,
+        updatedAt: new Date(),
+      })
+      .where(eq(conversations.id, input.conversationId));
+    await tx
+      .update(approvals)
+      .set({ status: "discarded", reviewedAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(approvals.conversationId, input.conversationId), eq(approvals.status, "pending")));
+    return true;
   });
 }
