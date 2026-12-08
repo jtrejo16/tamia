@@ -3,6 +3,7 @@
 import type { ChannelView } from "@empleado/inbox";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/client";
+import { runEmbeddedSignup, type SignupConfig } from "@/lib/embedded-signup";
 import type { Serialized } from "@/lib/types";
 import { Alert, Badge, Button, Spinner, cx } from "./ui";
 
@@ -19,11 +20,14 @@ export function ChannelTab({ editable }: { editable: boolean }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [form, setForm] = useState({ phoneNumberId: "", wabaId: "", accessToken: "" });
   const [replacing, setReplacing] = useState(false);
+  const [signup, setSignup] = useState<SignupConfig | null>(null);
 
   const load = useCallback(async () => {
-    const res = await api<{ ok: true; channel: Channel }>("/api/channel");
-    if (res.ok) setChannel(res.channel);
-    else setError(res.message);
+    const res = await api<{ ok: true; channel: Channel; signup: SignupConfig | null }>("/api/channel");
+    if (res.ok) {
+      setChannel(res.channel);
+      setSignup(res.signup);
+    } else setError(res.message);
   }, []);
   useEffect(() => {
     void load();
@@ -40,6 +44,36 @@ export function ChannelTab({ editable }: { editable: boolean }) {
     }
     // La clave ya quedo guardada cifrada en el servidor: se borra de la pantalla.
     setForm({ phoneNumberId: "", wabaId: "", accessToken: "" });
+    setReplacing(false);
+    setNotice({ tone: "green", text: `WhatsApp conectado${res.displayPhone ? `: ${res.displayPhone}` : ""}${res.verifiedName ? ` (${res.verifiedName})` : ""} ✓` });
+    await load();
+  }
+
+  /** Conectar con el QR de Meta: el numero sigue funcionando en la app WhatsApp Business del celular. */
+  async function connectWithQr() {
+    if (!signup) return;
+    setBusy("qr");
+    setNotice(null);
+    const out = await runEmbeddedSignup(signup);
+    if (!out.ok) {
+      setBusy(null);
+      if (out.reason !== "cancelled") {
+        setNotice({
+          tone: "rose",
+          text: out.reason === "sdk" ? "No se pudo abrir Meta. Revisa que tu navegador no bloquee ventanas emergentes ni a Facebook." : "Meta no terminó el registro. Vuelve a intentarlo.",
+        });
+      }
+      return;
+    }
+    const res = await api<{ ok: true; displayPhone: string | null; verifiedName: string | null }>("/api/channel/embedded", {
+      method: "POST",
+      body: { code: out.code, phoneNumberId: out.phoneNumberId, wabaId: out.wabaId, coexistence: out.coexistence },
+    });
+    setBusy(null);
+    if (!res.ok) {
+      setNotice({ tone: "rose", text: res.message, details: res.details });
+      return;
+    }
     setReplacing(false);
     setNotice({ tone: "green", text: `WhatsApp conectado${res.displayPhone ? `: ${res.displayPhone}` : ""}${res.verifiedName ? ` (${res.verifiedName})` : ""} ✓` });
     await load();
@@ -92,10 +126,31 @@ export function ChannelTab({ editable }: { editable: boolean }) {
         {!editable && !channel.connected && <p className="mt-3 text-sm text-slate-500">Solo el dueño puede conectar el número de WhatsApp.</p>}
       </section>
 
+      {showForm && signup && (
+        <section className="space-y-3 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-teal-200">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-semibold text-slate-900">Conectar con el QR de Meta</h2>
+            <Badge tone="green">Recomendado</Badge>
+          </div>
+          <p className="text-sm text-slate-600">
+            Se abre una ventana de Meta y escaneas un código QR con tu app <strong>WhatsApp Business</strong>. Tu número{" "}
+            <strong>sigue funcionando en tu celular</strong> y el asistente contesta por la API. Si tú le escribes a un cliente desde el celular, el asistente se pausa en esa conversación.
+          </p>
+          <ul className="list-disc space-y-1 pl-5 text-xs text-slate-500">
+            <li>Usa la app <strong>WhatsApp Business</strong> (no la WhatsApp normal) y mantenla actualizada.</li>
+            <li>Apaga en esa app el mensaje de bienvenida y el de ausencia: los contesta el asistente y pausarían la conversación.</li>
+            <li>Abre la app en tu celular al menos cada 13 días o Meta desactiva la conexión.</li>
+          </ul>
+          <div>
+            <Button onClick={connectWithQr} loading={busy === "qr"}>Conectar con Meta</Button>
+          </div>
+        </section>
+      )}
+
       {showForm && (
         <section className="space-y-4 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
           <div>
-            <h2 className="font-semibold text-slate-900">{channel.connected ? "Cambiar número o clave" : "Conectar tu número"}</h2>
+            <h2 className="font-semibold text-slate-900">{channel.connected ? "Cambiar número o clave" : signup ? "Conectar manualmente (avanzado)" : "Conectar tu número"}</h2>
             <p className="text-sm text-slate-500">
               Copia estos tres datos de tu cuenta en Meta (WhatsApp → Configuración de la API). Antes de guardar, los comprobamos con WhatsApp.
             </p>

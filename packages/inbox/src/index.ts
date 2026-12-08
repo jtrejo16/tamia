@@ -20,6 +20,7 @@ export * from "./notifications";
 export * from "./operator-console";
 export * from "./operator-costs";
 export * from "./channel";
+export * from "./whatsapp-signup";
 export * from "./social-connect";
 export * from "./google-calendar";
 export * from "./retell";

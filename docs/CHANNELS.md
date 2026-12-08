@@ -60,10 +60,12 @@ Con la **coexistencia** de Meta, el mismo número funciona a la vez en la app Wh
 - La conversación pasa a manos humanas: el asistente **deja de contestar** a ese cliente y los borradores pendientes se descartan. No gasta IA ni cuenta contra el tope de mensajes por hora.
 - El asistente retoma cuando se la devuelven desde el panel, o cuando el cliente vuelve a escribir y el equipo lleva `humanResumeHours` (4 por defecto) sin escribirle.
 
-**Lo que falta para usarlo en producción:**
+**Cómo se conecta (Configuración → WhatsApp → «Conectar con el QR de Meta»):** el dueño (solo él) pulsa el botón, se abre la ventana del *registro integrado* de Meta (Embedded Signup, `featureType: whatsapp_business_app_onboarding`) y escanea un QR con su app WhatsApp Business. El navegador recibe de Meta un código y los identificadores del número; el servidor (`POST /api/channel/embedded`) **canjea el código por la clave del negocio** con el secreto de la app y conecta igual que la conexión manual (comprueba el número con Meta, suscribe la cuenta, guarda la clave **cifrada**). La bitácora anota `channel.embedded_signup`, nunca el código ni la clave. Si el servidor no tiene `META_WHATSAPP_CONFIG_ID`, el botón no aparece y queda la conexión manual. El SDK de Facebook solo se carga (y la política de seguridad solo lo permite) en **Configuración**.
+
+**Lo que falta para usarlo en producción (todo en Meta, ver pasos abajo):**
 1. En la app de Meta, suscribir el webhook de WhatsApp al campo **`smb_message_echoes`** (además de `messages`).
-2. Conectar el número con el flujo de coexistencia de Meta (Embedded Signup con QR desde la app WhatsApp Business). Hoy el panel no tiene ese flujo.
-3. Confirmar con Meta que la coexistencia está disponible en México y probarla con un número real.
+2. Crear la configuración de **Facebook Login for Business** para WhatsApp Embedded Signup y poner su identificador en `META_WHATSAPP_CONFIG_ID` (web). Agregar `www.jovia.mx` en los dominios permitidos del SDK de JavaScript.
+3. Confirmar con Meta que la coexistencia está disponible en México y probarla con un número real. **El flujo se probó solo con un Meta simulado**: la ventana de Meta, el QR y los avisos `WA_EMBEDDED_SIGNUP` no se han visto con Meta real.
 
 **Pendiente (no implementado):** historial (`history`) y contactos (`smb_app_state_sync`) que Meta sincroniza al conectar.
 

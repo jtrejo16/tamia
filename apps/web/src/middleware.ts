@@ -13,13 +13,18 @@ export function middleware(request: NextRequest) {
   const isProd = process.env.NODE_ENV === "production";
   const nonce = btoa(crypto.randomUUID());
 
+  // El SDK de Facebook (registro integrado de WhatsApp) solo se carga en Configuracion: el resto del panel queda igual de estricto.
+  const facebook = request.nextUrl.pathname.startsWith("/configuracion");
+  const fb = "https://connect.facebook.net https://*.facebook.com https://*.facebook.net";
+
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isProd ? "" : " 'unsafe-eval'"}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    `img-src 'self' data: blob:${facebook ? " https://*.facebook.com https://*.fbcdn.net" : ""}`,
     "font-src 'self'",
-    "connect-src 'self'",
+    `connect-src 'self'${facebook ? ` ${fb}` : ""}`,
+    ...(facebook ? [`frame-src https://*.facebook.com https://*.facebook.net`] : []),
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

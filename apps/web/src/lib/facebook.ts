@@ -21,6 +21,18 @@ export function socialDeps(): SocialDeps | null {
   };
 }
 
+/**
+ * Datos publicos para abrir el registro integrado de WhatsApp (QR / coexistencia) en el navegador, o null si el servidor
+ * no lo tiene configurado (entonces solo se ofrece la conexion manual). `META_WHATSAPP_CONFIG_ID` es el identificador de la
+ * configuracion de "Facebook Login for Business" que se crea en la app de Meta. No es un secreto.
+ */
+export function embeddedSignupConfig(): { appId: string; configId: string; apiVersion: string } | null {
+  const appId = process.env.META_APP_ID?.trim();
+  const configId = process.env.META_WHATSAPP_CONFIG_ID?.trim();
+  if (!appId || !configId || !process.env.META_APP_SECRET?.trim()) return null;
+  return { appId, configId, apiVersion: process.env.GRAPH_API_VERSION || "v23.0" };
+}
+
 const b64 = (b: Buffer) => b.toString("base64url");
 // `purpose` separa los state de cada flujo (Facebook, Google...): uno no sirve para completar el otro.
 const sign = (data: string, purpose: string) => b64(createHmac("sha256", env("AUTH_SECRET")).update(`${purpose}-state:${data}`).digest());
