@@ -11,7 +11,8 @@ export interface SignupConfig {
 
 export type SignupOutcome =
   | { ok: true; code: string; phoneNumberId: string; wabaId: string; coexistence: boolean }
-  | { ok: false; reason: "cancelled" | "incomplete" | "sdk" };
+  | { ok: false; reason: "cancelled" | "incomplete" | "sdk" }
+  | { ok: false; reason: "error"; message: string };
 
 interface FacebookSdk {
   init(o: { appId: string; autoLogAppEvents?: boolean; xfbml?: boolean; version: string }): void;
@@ -24,7 +25,15 @@ declare global {
 }
 
 const SDK_URL = "https://connect.facebook.net/en_US/sdk.js";
-const ORIGINS = new Set(["https://www.facebook.com", "https://web.facebook.com"]);
+/** Meta publica los avisos desde un subdominio de facebook.com (www, web...): se acepta solo https y ese dominio. */
+function fromMeta(origin: string): boolean {
+  try {
+    const u = new URL(origin);
+    return u.protocol === "https:" && (u.hostname === "facebook.com" || u.hostname.endsWith(".facebook.com"));
+  } catch {
+    return false;
+  }
+}
 /** Mensajes de Meta que cierran el registro con un numero conectado. */
 const FINISH = new Set(["FINISH", "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING"]);
 
@@ -68,8 +77,8 @@ export async function runEmbeddedSignup(cfg: SignupConfig): Promise<SignupOutcom
     };
 
     function onMessage(e: MessageEvent) {
-      if (!ORIGINS.has(e.origin)) return; // solo Meta
-      let data: { type?: string; event?: string; data?: { phone_number_id?: string; waba_id?: string } } | null = null;
+      if (!fromMeta(e.origin)) return; // solo Meta
+      let data: { type?: string; event?: string; data?: { phone_number_id?: string; waba_id?: string; error_message?: string } } | null = null;
       try {
         data = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
       } catch {
@@ -84,6 +93,9 @@ export async function runEmbeddedSignup(cfg: SignupConfig): Promise<SignupOutcom
         check();
       } else if (data.event === "CANCEL") {
         finish({ ok: false, reason: "cancelled" });
+      } else if (data.event === "ERROR") {
+        // Meta explica que fallo (numero no elegible, app sin permisos, etc.).
+        finish({ ok: false, reason: "error", message: String(data.data?.error_message ?? "Meta no pudo completar el registro.").slice(0, 300) });
       }
     }
     window.addEventListener("message", onMessage);

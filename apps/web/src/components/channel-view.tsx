@@ -60,12 +60,17 @@ export function ChannelTab({ editable }: { editable: boolean }) {
       if (out.reason !== "cancelled") {
         setNotice({
           tone: "rose",
-          text: out.reason === "sdk" ? "No se pudo abrir Meta. Revisa que tu navegador no bloquee ventanas emergentes ni a Facebook." : "Meta no terminó el registro. Vuelve a intentarlo.",
+          text:
+            out.reason === "sdk"
+              ? "No se pudo abrir Meta. Revisa que tu navegador no bloquee ventanas emergentes ni a Facebook."
+              : out.reason === "error"
+                ? `Meta no pudo completar el registro: ${out.message}`
+                : "Meta no terminó el registro. Vuelve a intentarlo.",
         });
       }
       return;
     }
-    const res = await api<{ ok: true; displayPhone: string | null; verifiedName: string | null }>("/api/channel/embedded", {
+    const res = await api<{ ok: true; displayPhone: string | null; verifiedName: string | null; coexistence: boolean; warnings: string[] }>("/api/channel/embedded", {
       method: "POST",
       body: { code: out.code, phoneNumberId: out.phoneNumberId, wabaId: out.wabaId, coexistence: out.coexistence },
     });
@@ -75,7 +80,11 @@ export function ChannelTab({ editable }: { editable: boolean }) {
       return;
     }
     setReplacing(false);
-    setNotice({ tone: "green", text: `WhatsApp conectado${res.displayPhone ? `: ${res.displayPhone}` : ""}${res.verifiedName ? ` (${res.verifiedName})` : ""} ✓` });
+    setNotice({
+      tone: res.warnings.length ? "rose" : "green",
+      text: `WhatsApp conectado${res.displayPhone ? `: ${res.displayPhone}` : ""}${res.verifiedName ? ` (${res.verifiedName})` : ""}${res.coexistence ? " · sigues usando la app WhatsApp Business en tu celular" : ""} ✓`,
+      details: res.warnings,
+    });
     await load();
   }
 
