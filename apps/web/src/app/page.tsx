@@ -20,6 +20,8 @@ export const metadata: Metadata = {
   openGraph: { title: TITLE, description: DESCRIPTION, type: "website", locale: "es_MX", siteName: "Jovia" },
   metadataBase: new URL(process.env.PUBLIC_BASE_URL?.trim() || "https://www.jovia.mx"),
   alternates: { canonical: "/" },
+  // Verificacion del dominio jovia.mx en Meta (Configuracion del negocio de Renova Capital). Es publico: no es un secreto.
+  verification: { other: { "facebook-domain-verification": "ptizvs0bzb6p4kpm89qzwj1tthxw8z" } },
 };
 
 const H2 = "display text-4xl sm:text-6xl";
