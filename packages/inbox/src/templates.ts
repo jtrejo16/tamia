@@ -135,6 +135,14 @@ async function store(db: Database, tenantId: string, channelId: string, remote: 
         changed++;
       }
     }
+    // Las que ya no existen en la cuenta (se borraron en Meta o se cambio de cuenta) quedan pendientes de enviar.
+    const remoteKeys = new Set(remote.map((r) => `${r.name}|${r.language}`));
+    const local = await tx.select().from(templates).where(eq(templates.channelId, channelId));
+    for (const l of local) {
+      if (remoteKeys.has(`${l.name}|${l.language}`) || l.status === "draft") continue;
+      await tx.update(templates).set({ status: "draft", metaTemplateId: null, updatedAt: new Date() }).where(eq(templates.id, l.id));
+      changed++;
+    }
     return changed;
   });
 }
@@ -204,7 +212,11 @@ export async function createReminderTemplates(
             status: result.status,
             metaTemplateId: result.id,
           })
-          .onConflictDoNothing(),
+          // Si estaba pendiente de enviar (de otra cuenta o borrada en Meta), se actualiza con la recien creada.
+          .onConflictDoUpdate({
+            target: [templates.channelId, templates.name, templates.language],
+            set: { status: result.status, metaTemplateId: result.id, components: componentsOf(def), updatedAt: new Date() },
+          }),
       );
       created.push(def.name);
     }

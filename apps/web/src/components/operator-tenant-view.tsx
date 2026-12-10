@@ -402,7 +402,7 @@ Se cambian las instrucciones del asistente. Los servicios, las preguntas frecuen
             <ul className="space-y-1.5 text-sm">
               {d.templates.map((t) => (
                 <li key={t.id} className="flex items-center justify-between gap-2"><span className="truncate text-slate-700">{t.name}</span>
-                  <Badge tone={t.status === "approved" ? "green" : t.status === "rejected" ? "rose" : "amber"}>{t.status === "approved" ? "Aprobada" : t.status === "rejected" ? "Rechazada" : t.status === "pending" ? "En revisión" : t.status}</Badge></li>
+                  <Badge tone={t.status === "approved" ? "green" : t.status === "rejected" ? "rose" : "amber"}>{t.status === "approved" ? "Aprobada" : t.status === "rejected" ? "Rechazada" : t.status === "pending" ? "En revisión" : t.status === "draft" ? "Pendiente de enviar" : t.status}</Badge></li>
               ))}
             </ul>
           )}

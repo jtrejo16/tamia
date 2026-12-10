@@ -768,17 +768,22 @@ const TPL_STATUS: Record<string, { text: string; tone: "green" | "amber" | "rose
   rejected: { text: "Rechazada", tone: "rose" },
   paused: { text: "Pausada", tone: "slate" },
   disabled: { text: "Desactivada", tone: "slate" },
+  draft: { text: "Pendiente de enviar", tone: "amber" },
 };
 
 function TemplatesTab({ config, editable, reload }: TabProps) {
   const saver = useSaver(reload);
   const reminders = config.templates.filter((t) => t.isReminder);
   const approved = reminders.filter((t) => t.status === "approved").length;
+  // Solo las de recordatorio: las de avisos y reseñas se vuelven a enviar al guardar su pestaña.
+  const drafts = reminders.filter((t) => t.status === "draft").length;
 
   return (
     <div className="space-y-4">
       <Card title="Recordatorios de cita" hint="El sistema avisa al cliente 24 horas y 2 horas antes, con los botones “Confirmo” y “Reagendar”.">
-        {reminders.length === 0 ? (
+        {drafts > 0 ? (
+          <Alert tone="amber">Hay {drafts === 1 ? "1 plantilla pendiente" : `${drafts} plantillas pendientes`} de enviar a WhatsApp: no existen en la cuenta conectada (por ejemplo, porque cambiaste de cuenta). Pulsa «Enviar a revisión las pendientes»; mientras tanto no se envían esos mensajes.</Alert>
+        ) : reminders.length === 0 ? (
           <Alert tone="amber">Todavía no existen las plantillas de recordatorio. Sin ellas no se puede avisar a los clientes fuera de las 24 horas de una conversación.</Alert>
         ) : approved === reminders.length && reminders.length >= 2 ? (
           <Alert tone="green">Los recordatorios están activos: se envían solos a los clientes con cita.</Alert>
@@ -811,7 +816,7 @@ function TemplatesTab({ config, editable, reload }: TabProps) {
                 saver.run("create", "templates-create", {}, "Plantillas enviadas a revisión ✓")
               }
             >
-              {reminders.length ? "Crear las que falten" : "Crear plantillas de recordatorio"}
+              {drafts > 0 ? "Enviar a revisión las pendientes" : reminders.length ? "Crear las que falten" : "Crear plantillas de recordatorio"}
             </Button>
           </div>
         )}

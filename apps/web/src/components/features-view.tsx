@@ -16,6 +16,7 @@ const STATUS: Record<string, { label: string; tone: "green" | "amber" | "rose" |
   approved: { label: "Aprobada por Meta", tone: "green" },
   pending: { label: "En revisión de Meta", tone: "amber" },
   rejected: { label: "Rechazada por Meta", tone: "rose" },
+  draft: { label: "Pendiente de enviar a Meta", tone: "amber" },
 };
 
 function TemplateStatus({ template, hint }: { template: { status: string } | null; hint: string }) {
@@ -26,6 +27,7 @@ function TemplateStatus({ template, hint }: { template: { status: string } | nul
       Plantilla de WhatsApp: <Badge tone={s.tone}>{s.label}</Badge>
       {template.status === "pending" && <span>Hasta que Meta la apruebe, los mensajes no salen.</span>}
       {template.status === "rejected" && <span>Escríbenos para revisarla.</span>}
+      {template.status === "draft" && <span>No existe en la cuenta de WhatsApp conectada. Vuelve a guardar para enviarla; mientras tanto los mensajes no salen.</span>}
     </p>
   );
 }

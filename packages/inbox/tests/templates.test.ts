@@ -3,7 +3,7 @@ import { REMINDER_TEMPLATES, sealChannelCredentials } from "@empleado/channels";
 import { channels, templates } from "@empleado/db";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createReminderTemplates, listTemplates, syncTemplates } from "../src";
+import { connectChannel, createReminderTemplates, listTemplates, syncTemplates } from "../src";
 import { dropWorld, makeWorld, openDbs, type Dbs, type World } from "./helpers";
 
 let dbs: Dbs;
@@ -159,5 +159,51 @@ describe("crear las plantillas de recordatorio", () => {
     expect(r).toMatchObject({ ok: false, error: "meta_rejected" });
     expect((r as { details?: string }).details).toContain("El cuerpo no puede terminar con una variable");
     expect(await listTemplates(dbs.app.db, w.owner)).toHaveLength(0);
+  });
+});
+
+describe("plantillas de otra cuenta: quedan pendientes de enviar", () => {
+  const remote24 = { id: "1", name: "recordatorio_cita_24h", language: "es_MX", status: "APPROVED", category: "UTILITY" };
+  const status = async (w: World) => Object.fromEntries((await listTemplates(dbs.app.db, w.owner)).map((t) => [t.name, t.status]));
+
+  it("si una plantilla ya no existe en la cuenta, al sincronizar queda pendiente de enviar y el boton la vuelve a crear", async () => {
+    const w = await world();
+    await syncTemplates(dbs.app.db, deps(fakeMeta([remote24]).fetchMock), w.tenantId);
+    expect(await status(w)).toEqual({ recordatorio_cita_24h: "approved" });
+
+    // En Meta ya no esta (se borro o es otra cuenta).
+    expect(await syncTemplates(dbs.app.db, deps(fakeMeta([]).fetchMock), w.tenantId)).toEqual({ ok: true, synced: 1, total: 0 });
+    expect(await status(w)).toEqual({ recordatorio_cita_24h: "draft" });
+    const [row] = await dbs.owner.db.select().from(templates).where(eq(templates.tenantId, w.tenantId));
+    expect(row!.metaTemplateId).toBeNull();
+
+    // Al pulsar el boton se crea de nuevo en Meta y el registro pendiente pasa a "en revision" con el id nuevo.
+    const meta = fakeMeta([]);
+    expect(await createReminderTemplates(dbs.app.db, deps(meta.fetchMock), w.owner)).toMatchObject({ ok: true, created: ["recordatorio_cita_24h", "recordatorio_cita_2h"] });
+    expect(await status(w)).toEqual({ recordatorio_cita_24h: "pending", recordatorio_cita_2h: "pending" });
+    const rows = await dbs.owner.db.select().from(templates).where(eq(templates.tenantId, w.tenantId));
+    expect(rows.every((r) => r.metaTemplateId !== null)).toBe(true);
+  });
+
+  /** Meta falso para conectar: comprueba el numero y suscribe la cuenta. */
+  const connectMeta = (vi.fn(async (url: string | URL | Request) =>
+    String(url).includes("subscribed_apps") ? json({ success: true }) : json({ display_phone_number: "+52 998 000 0000", verified_name: "Prueba", quality_rating: "GREEN" }),
+  ) as unknown) as typeof fetch;
+  const input = (wabaId: string) => ({ phoneNumberId: String(Math.floor(1e12 + Math.random() * 9e12)), wabaId, accessToken: "EAAG" + "x".repeat(40) });
+
+  it("al conectar OTRA cuenta de WhatsApp, las plantillas guardadas quedan pendientes de enviar", async () => {
+    const w = await world();
+    await syncTemplates(dbs.app.db, deps(fakeMeta([remote24]).fetchMock), w.tenantId);
+    expect(await connectChannel(dbs.app.db, deps(connectMeta), w.owner, input("777000222"))).toMatchObject({ ok: true });
+    expect(await status(w)).toEqual({ recordatorio_cita_24h: "draft" });
+  });
+
+  it("reconectar la MISMA cuenta (por ejemplo, con una clave nueva) no toca las plantillas", async () => {
+    const w = await world();
+    await dbs.owner.db.update(channels).set({ wabaId: "555000111" }).where(eq(channels.id, w.channelId));
+    await syncTemplates(dbs.app.db, deps(fakeMeta([remote24]).fetchMock), w.tenantId);
+    const res = await connectChannel(dbs.app.db, deps(connectMeta), w.owner, input("555000111"));
+    expect(res).toMatchObject({ ok: true });
+    expect(await status(w)).toEqual({ recordatorio_cita_24h: "approved" });
   });
 });

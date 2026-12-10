@@ -1,5 +1,5 @@
 import { GraphAdminClient, WhatsAppApiError, sealChannelCredentials } from "@empleado/channels";
-import { auditLog, channels, withTenant, type Database } from "@empleado/db";
+import { auditLog, channels, templates, withTenant, type Database } from "@empleado/db";
 import { and, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -91,8 +91,16 @@ export async function connectChannel(
         status: "active" as const,
         updatedAt: new Date(),
       };
-      if (existing) await tx.update(channels).set(values).where(eq(channels.id, channelId));
-      else await tx.insert(channels).values({ id: channelId, tenantId: ctx.tenantId, type: "whatsapp", ...values });
+      if (existing) {
+        await tx.update(channels).set(values).where(eq(channels.id, channelId));
+        // Otra cuenta de WhatsApp: las plantillas guardadas eran de la cuenta anterior y en la nueva no existen.
+        // Quedan "pendientes de enviar" (draft) para que el panel lo diga y el worker no intente usarlas.
+        if (existing.wabaId !== input.wabaId) {
+          await tx.update(templates).set({ status: "draft", metaTemplateId: null, updatedAt: new Date() }).where(eq(templates.channelId, channelId));
+        }
+      } else {
+        await tx.insert(channels).values({ id: channelId, tenantId: ctx.tenantId, type: "whatsapp", ...values });
+      }
       await tx.insert(auditLog).values({
         tenantId: ctx.tenantId,
         userId: ctx.userId,
