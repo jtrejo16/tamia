@@ -305,31 +305,33 @@ export async function markStoreOrderPaid(
   });
 
   // Confirmacion al cliente por la misma conversacion.
-  let messageId: string | null = null;
-  if (order.conversationId) {
-    const [conv] = await tx
-      .select({ channelId: conversations.channelId, type: channels.type })
-      .from(conversations)
-      .innerJoin(channels, eq(channels.id, conversations.channelId))
-      .where(eq(conversations.id, order.conversationId));
-    if (conv && conv.type !== "playground" && conv.type !== "voice") {
-      const [m] = await tx
-        .insert(messages)
-        .values({
-          tenantId: input.tenantId,
-          conversationId: order.conversationId,
-          channelId: conv.channelId,
-          direction: "out",
-          sender: "bot",
-          type: "text",
-          body: `¡Recibimos tu pago! ✅ Tu pedido #${order.number} por ${moneyLabel(order.totalCents)} quedó pagado. Te avisamos por aquí cuando lo enviemos.`,
-          status: "queued",
-        })
-        .returning({ id: messages.id });
-      messageId = m?.id ?? null;
-    }
-  }
+  const messageId = await queueCustomerMessage(tx, input.tenantId, order, `¡Recibimos tu pago! ✅ Tu pedido #${order.number} por ${moneyLabel(order.totalCents)} quedó pagado. Te avisamos por aquí cuando lo enviemos.`);
   return { applied: true, messageId };
+}
+
+/** Deja en cola un mensaje al cliente por la conversacion del pedido (no en el probador ni en llamadas). Devuelve su id, o null si no hay a donde mandarlo. */
+async function queueCustomerMessage(tx: Tx, tenantId: string, order: { conversationId: string | null }, body: string): Promise<string | null> {
+  if (!order.conversationId) return null;
+  const [conv] = await tx
+    .select({ channelId: conversations.channelId, type: channels.type })
+    .from(conversations)
+    .innerJoin(channels, eq(channels.id, conversations.channelId))
+    .where(eq(conversations.id, order.conversationId));
+  if (!conv || conv.type === "playground" || conv.type === "voice") return null;
+  const [m] = await tx
+    .insert(messages)
+    .values({ tenantId, conversationId: order.conversationId, channelId: conv.channelId, direction: "out", sender: "bot", type: "text", body, status: "queued" })
+    .returning({ id: messages.id });
+  return m?.id ?? null;
+}
+
+/** Lo que se le dice al cliente cuando su pago no se completo. Sin texto = no se avisa (aun esta en proceso). */
+function unpaidMessage(status: string, number: number): string | null {
+  if (status === "failed" || status === "canceled" || status === "cancelled" || status === "rejected") {
+    return `No pudimos procesar el pago de tu pedido #${number}. 😕 Si quieres intentarlo de nuevo con otra tarjeta o medio de pago, escríbenos «liga nueva» y te la mandamos.`;
+  }
+  if (status === "expired") return `La liga de pago de tu pedido #${number} venció. Si todavía lo quieres, escríbenos «liga nueva» y te mandamos otra.`;
+  return null;
 }
 
 
@@ -346,7 +348,7 @@ interface RawOrder {
 
 export type StoreOrderNoticeResult =
   | { status: "paid"; tenantId: string; orderId: string; messageId: string | null }
-  | { status: "updated"; orderId: string; paymentStatus: string }
+  | { status: "updated"; tenantId: string; orderId: string; paymentStatus: string; messageId: string | null }
   | { status: "ignored"; reason: "not_connected" | "not_found" | "other_account" | "amount_mismatch" | "already" };
 
 /**
@@ -359,22 +361,34 @@ export async function handleStoreOrderNotice(db: Database, deps: MercadoPagoAppD
   if (!tenantId) return { status: "ignored", reason: "not_connected" };
   const auth = await mercadoPagoTokenFor(db, deps, tenantId, now);
   if (!auth || auth.accountId !== input.accountId) return { status: "ignored", reason: "not_connected" };
-  const o = await mpCall<RawOrder>(deps, "GET", `/v1/orders/${encodeURIComponent(input.mpOrderId)}`, auth.token);
+  return syncStoreOrderFromMp(db, deps, tenantId, auth, input.mpOrderId, now);
+}
+
+/**
+ * Consulta la orden a Mercado Pago con el token del negocio y la refleja en el pedido: pagada → pagado (descuenta piezas y avisa);
+ * rechazada, cancelada o vencida → se guarda el estado y se le avisa UNA vez al cliente. Lo usan el aviso (webhook), el boton
+ * «Revisar pago» del panel y el revisor del worker.
+ */
+async function syncStoreOrderFromMp(db: Database, deps: MercadoPagoAppDeps, tenantId: string, auth: { token: string; accountId: string }, mpOrderId: string, now: Date): Promise<StoreOrderNoticeResult> {
+  const o = await mpCall<RawOrder>(deps, "GET", `/v1/orders/${encodeURIComponent(mpOrderId)}`, auth.token);
   // La orden debe ser de la cuenta conectada por ESTE negocio.
   if (o.user_id != null && String(o.user_id) !== auth.accountId) return { status: "ignored", reason: "other_account" };
   const orderId = o.external_reference ?? "";
   if (!/^[0-9a-f-]{36}$/i.test(orderId)) return { status: "ignored", reason: "not_found" };
-  const paymentId = o.transactions?.payments?.[0]?.id ?? o.id ?? input.mpOrderId;
+  const paymentId = o.transactions?.payments?.[0]?.id ?? o.id ?? mpOrderId;
 
   return withTenant(db, { tenantId }, async (tx): Promise<StoreOrderNoticeResult> => {
     const [order] = await tx.select().from(storeOrders).where(eq(storeOrders.id, orderId));
     if (!order) return { status: "ignored", reason: "not_found" };
     const status = o.status ?? "unknown";
     if (status !== "processed") {
+      let messageId: string | null = null;
       if (order.status === "awaiting_payment") {
         await tx.update(storeOrders).set({ paymentId: String(paymentId), paymentStatus: status, updatedAt: now }).where(eq(storeOrders.id, order.id));
+        const text = unpaidMessage(status, order.number);
+        if (text && order.paymentStatus !== status) messageId = await queueCustomerMessage(tx, tenantId, order, text);
       }
-      return { status: "updated", orderId, paymentStatus: status };
+      return { status: "updated", tenantId, orderId, paymentStatus: status, messageId };
     }
     if (o.currency && o.currency !== "MXN") return { status: "ignored", reason: "amount_mismatch" };
     const paid = Number(o.total_paid_amount ?? o.total_amount);
@@ -522,6 +536,46 @@ export async function listStoreOrders(
 }
 
 /** Acciones del equipo sobre un pedido: marcarlo pagado (transferencia, efectivo...) o cancelarlo (solo si no se ha pagado). */
+/**
+ * Revisor del worker: para un pedido que sigue esperando pago, pregunta a Mercado Pago y lo actualiza (igual que el aviso).
+ * Devuelve el mensaje al cliente que hay que encolar (pago aprobado, rechazado o vencido), si lo hubo.
+ */
+export async function checkStoreOrderPayment(db: Database, deps: MercadoPagoAppDeps, tenantId: string, orderId: string, now = new Date()): Promise<StoreOrderNoticeResult | null> {
+  const order = await withTenant(db, { tenantId }, async (tx) => (await tx.select({ status: storeOrders.status, mpOrderId: storeOrders.paymentPreferenceId }).from(storeOrders).where(eq(storeOrders.id, orderId)))[0] ?? null);
+  if (!order || order.status !== "awaiting_payment" || !order.mpOrderId) return null;
+  const auth = await mercadoPagoTokenFor(db, deps, tenantId, now);
+  if (!auth) return null;
+  return syncStoreOrderFromMp(db, deps, tenantId, auth, order.mpOrderId, now);
+}
+
+/**
+ * «Revisar pago» (panel): consulta a Mercado Pago como va el pago de un pedido que sigue esperando y lo actualiza, por si el aviso
+ * no llego. Si se acredito pasa a pagado; si lo rechazaron o vencio, se avisa al cliente.
+ */
+export async function refreshStoreOrderPayment(
+  db: Database,
+  deps: MercadoPagoAppDeps,
+  ctx: PanelContext,
+  orderId: string,
+  now = new Date(),
+): Promise<Success<{ result: StoreOrderNoticeResult }> | Failure<"forbidden" | "module_off" | "not_found" | "not_checkable" | "provider_error">> {
+  const order = await withTenant(db, scope(ctx), async (tx) => {
+    const denied = await storeGate(tx, ctx, "manage_appointments");
+    if (denied) return denied;
+    const [row] = await tx.select({ status: storeOrders.status, provider: storeOrders.paymentProvider, mpOrderId: storeOrders.paymentPreferenceId }).from(storeOrders).where(eq(storeOrders.id, orderId));
+    return row ?? fail("not_found" as const);
+  });
+  if ("ok" in order) return order;
+  if (order.status !== "awaiting_payment" || order.provider !== "mercadopago" || !order.mpOrderId) return fail("not_checkable");
+  const auth = await mercadoPagoTokenFor(db, deps, ctx.tenantId, now);
+  if (!auth) return fail("provider_error");
+  try {
+    return { ok: true, result: await syncStoreOrderFromMp(db, deps, ctx.tenantId, auth, order.mpOrderId, now) };
+  } catch {
+    return fail("provider_error");
+  }
+}
+
 export async function updateStoreOrder(
   db: Database,
   ctx: PanelContext,

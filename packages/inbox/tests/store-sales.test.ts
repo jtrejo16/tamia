@@ -1,9 +1,9 @@
-import { messages, paymentConnections, storeOrderItems, storeOrders, storeProducts, storeVariants, tenants, withTenant } from "@empleado/db";
+import { messages, paymentConnections, storeOrderItems, storeOrders, storeProducts, storeOrdersToCheck, storeVariants, tenants, withTenant } from "@empleado/db";
 import { encryptSecret } from "@empleado/shared";
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildMercadoPagoAuthUrl, createStorePaymentLinks, getStoreSalesSettings, handleStoreOrderNotice, listStoreOrders, saveStoreSalesSettings, updateStoreOrder, type MercadoPagoAppDeps } from "../src";
+import { buildMercadoPagoAuthUrl, checkStoreOrderPayment, createStorePaymentLinks, getStoreSalesSettings, handleStoreOrderNotice, listStoreOrders, refreshStoreOrderPayment, saveStoreSalesSettings, updateStoreOrder, type MercadoPagoAppDeps } from "../src";
 import { dropWorld, makeWorld, openDbs, type Dbs, type World } from "./helpers";
 
 let dbs: Dbs;
@@ -54,6 +54,7 @@ async function seed(): Promise<{ w: World; orderId: string; variantId: string; a
       shippingCents: 9900,
       totalCents: 79900,
       paymentProvider: "mercadopago",
+      paymentPreferenceId: "ORD01TEST",
       paymentUrl: "https://mp.example/pay",
     })
     .returning();
@@ -183,5 +184,52 @@ describe("panel de ventas", () => {
 
     const list = await listStoreOrders(dbs.app.db, w.viewer);
     expect(list).toMatchObject({ ok: true, orders: [{ number: 1, status: "paid", items: [{ name: "Playera", quantity: 3 }] }] });
+  });
+});
+
+describe("pago rechazado o vencido, y revisión manual", () => {
+  const messagesOf = (w: World) => withTenant(dbs.app.db, { tenantId: w.tenantId }, (tx) => tx.select().from(messages).where(eq(messages.conversationId, w.conversationId)));
+
+  it("si Mercado Pago rechaza el pago, el pedido sigue esperando y se le avisa UNA vez al cliente", async () => {
+    const { w, orderId, accountId } = await seed();
+    const { deps } = mpWith(paidOrder(orderId, { user_id: Number(accountId), status: "failed" }));
+    const r = await handleStoreOrderNotice(dbs.app.db, deps, { accountId, mpOrderId: "ORD01TEST" });
+    expect(r).toMatchObject({ status: "updated", paymentStatus: "failed", tenantId: w.tenantId });
+    expect(await orderOf(w, orderId)).toMatchObject({ status: "awaiting_payment", paymentStatus: "failed" });
+    const sent = (await messagesOf(w)).filter((m) => m.direction === "out");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.body).toMatch(/No pudimos procesar el pago de tu pedido #1.*liga nueva/);
+    // El aviso se repite: no se vuelve a mandar el mensaje.
+    expect(await handleStoreOrderNotice(dbs.app.db, deps, { accountId, mpOrderId: "ORD01TEST" })).toMatchObject({ status: "updated", messageId: null });
+    expect((await messagesOf(w)).filter((m) => m.direction === "out")).toHaveLength(1);
+  });
+
+  it("una liga vencida también se avisa, y un pago aún en proceso no", async () => {
+    const a = await seed();
+    const inProcess = mpWith(paidOrder(a.orderId, { user_id: Number(a.accountId), status: "processing" }));
+    expect(await handleStoreOrderNotice(dbs.app.db, inProcess.deps, { accountId: a.accountId, mpOrderId: "ORD01TEST" })).toMatchObject({ status: "updated", messageId: null });
+    expect((await messagesOf(a.w)).filter((m) => m.direction === "out")).toHaveLength(0);
+    const expired = mpWith(paidOrder(a.orderId, { user_id: Number(a.accountId), status: "expired" }));
+    expect(await handleStoreOrderNotice(dbs.app.db, expired.deps, { accountId: a.accountId, mpOrderId: "ORD01TEST" })).toMatchObject({ status: "updated", paymentStatus: "expired" });
+    expect((await messagesOf(a.w)).filter((m) => m.direction === "out")[0]!.body).toMatch(/venció/);
+  });
+
+  it("«Revisar pago» consulta a Mercado Pago: solo quien administra, y solo pedidos con orden pendiente", async () => {
+    const { w, orderId, accountId } = await seed();
+    const { deps } = mpWith(paidOrder(orderId, { user_id: Number(accountId) }));
+    expect(await refreshStoreOrderPayment(dbs.app.db, deps, w.viewer, orderId)).toMatchObject({ ok: false, error: "forbidden" });
+    const r = await refreshStoreOrderPayment(dbs.app.db, deps, w.agent, orderId);
+    expect(r).toMatchObject({ ok: true, result: { status: "paid", orderId } });
+    expect(await orderOf(w, orderId)).toMatchObject({ status: "paid" });
+    expect(await refreshStoreOrderPayment(dbs.app.db, deps, w.agent, orderId)).toMatchObject({ ok: false, error: "not_checkable" });
+  });
+
+  it("el revisor del worker encuentra los pedidos pendientes y los actualiza", async () => {
+    const { w, orderId, accountId } = await seed();
+    expect((await storeOrdersToCheck(dbs.app.db, 200)).some((j) => j.orderId === orderId && j.tenantId === w.tenantId)).toBe(true);
+    const { deps } = mpWith(paidOrder(orderId, { user_id: Number(accountId) }));
+    expect(await checkStoreOrderPayment(dbs.app.db, deps, w.tenantId, orderId)).toMatchObject({ status: "paid" });
+    expect((await storeOrdersToCheck(dbs.app.db, 200)).some((j) => j.orderId === orderId)).toBe(false); // ya pagado: no se vuelve a revisar
+    expect(await checkStoreOrderPayment(dbs.app.db, deps, w.tenantId, orderId)).toBeNull();
   });
 });
