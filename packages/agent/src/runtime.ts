@@ -32,7 +32,7 @@ import { decideOutput, modeFor, type Autonomy } from "./policy";
 import { buildSystemPrompt } from "./prompt";
 import type { Geocoder } from "./geocode";
 import { recordEscalation, runTool, toolDefinitions, upcomingAppointments, type ToolRun } from "./tools";
-import type { Attachment, TaskState, TurnContext } from "./types";
+import type { Attachment, PaymentLinks, TaskState, TurnContext } from "./types";
 
 const MAX_REPLY_CHARS = 3800;
 const TECHNICAL_ERROR_REPLY =
@@ -58,6 +58,8 @@ export interface RunTurnInput {
   agentDisabledReason?: string;
   /** Ubicacion → direccion (tienda en linea). Opcional. */
   geocoder?: Geocoder;
+  /** Ligas de pago de la tienda (Mercado Pago del negocio). Opcional. */
+  payments?: PaymentLinks;
 }
 
 export interface TurnUsage {
@@ -327,6 +329,7 @@ export async function runAgentTurn(input: RunTurnInput): Promise<TurnResult> {
     usedMutation: false,
     escalated: false,
     ...(input.geocoder ? { geocoder: input.geocoder } : {}),
+    ...(input.payments ? { payments: input.payments } : {}),
   };
 
   // 2) Armar el prompt con los datos reales de este cliente.

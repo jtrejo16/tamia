@@ -8,6 +8,7 @@ export * from "./channel-access";
 export * from "./templates";
 export * from "./config";
 export * from "./catalog";
+export * from "./store-sales";
 export * from "./appearance";
 export * from "./users";
 export * from "./billing";

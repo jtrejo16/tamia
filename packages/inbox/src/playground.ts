@@ -1,3 +1,4 @@
+import type { PaymentLinks } from "@empleado/agent";
 import { channels, messages, withTenant, type Database, type ProposedAction } from "@empleado/db";
 import { ensureConversation, runAgentTurn, type Attachment, type ToolRun } from "@empleado/agent";
 import type { LLMProvider } from "@empleado/llm";
@@ -40,7 +41,7 @@ export async function runPlaygroundTurn(
   db: Database,
   llm: LLMProvider,
   ctx: PanelContext,
-  input: { text: string; sessionKey: string; now?: Date },
+  input: { text: string; sessionKey: string; now?: Date; payments?: PaymentLinks },
 ): Promise<Result<{ turn: PlaygroundTurn }, "forbidden" | "empty" | "bad_session">> {
   if (!can(ctx.role, "playground")) return fail("forbidden");
   const text = input.text.trim();
@@ -62,6 +63,7 @@ export async function runPlaygroundTurn(
     conversationId: ref.conversationId,
     text,
     now: input.now,
+    ...(input.payments ? { payments: input.payments } : {}),
   });
 
   // Nada sale a WhatsApp: lo que quedo "en cola" se da por enviado.

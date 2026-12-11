@@ -45,6 +45,20 @@ export interface LocationRequestAttachment {
 }
 export type Attachment = LocationAttachment | ImageAttachment | LocationRequestAttachment;
 
+/** Lo que hace falta para cobrar un pedido de la tienda con la cuenta de Mercado Pago del negocio. */
+export interface PaymentLinkInput {
+  orderId: string;
+  number: number;
+  items: Array<{ id: string; title: string; quantity: number; unitPriceCents: number }>;
+  shippingCents: number;
+  expiresAt: Date;
+}
+export type PaymentLinkResult = { ok: true; url: string; preferenceId: string } | { ok: false; error: "not_connected" | "provider_error" };
+/** Crea ligas de pago (la implementa la bandeja con la cuenta de Mercado Pago conectada por el negocio). */
+export interface PaymentLinks {
+  create(tenantId: string, input: PaymentLinkInput): Promise<PaymentLinkResult>;
+}
+
 /** Todo lo que una herramienta necesita para actuar en nombre de UN cliente de UN negocio. */
 export interface TurnContext {
   db: Database;
@@ -67,6 +81,8 @@ export interface TurnContext {
   skipConfirmation?: boolean;
   /** Convierte la ubicacion que manda el cliente en direccion. Sin el, el asistente pide la direccion a mano. */
   geocoder?: Geocoder;
+  /** Ligas de pago de la tienda. Sin esto, el cobro lo coordina el equipo. */
+  payments?: PaymentLinks;
   // --- salidas del turno (las llenan las herramientas) ---
   proposedActions: ProposedAction[];
   attachments: Attachment[];

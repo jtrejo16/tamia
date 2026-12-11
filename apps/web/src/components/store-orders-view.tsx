@@ -1,0 +1,179 @@
+"use client";
+
+import type { StoreOrderView } from "@empleado/inbox";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { api, makeFormatters, usePolling } from "@/lib/client";
+import type { Serialized } from "@/lib/types";
+import { canAct, usePanel } from "./panel-context";
+import { Alert, Badge, Button, Spinner, cx } from "./ui";
+
+type Order = Serialized<StoreOrderView>;
+type Filter = "all" | "awaiting_payment" | "paid" | "cancelled";
+
+const FILTERS: Array<{ id: Filter; label: string }> = [
+  { id: "all", label: "Todos" },
+  { id: "awaiting_payment", label: "Esperando pago" },
+  { id: "paid", label: "Pagados" },
+  { id: "cancelled", label: "Cancelados" },
+];
+
+const money = (cents: number) => `$${(cents / 100).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const PAYMENT_STATUS: Record<string, string> = {
+  pending: "pago pendiente (por ejemplo OXXO sin pagar)",
+  in_process: "pago en revisión",
+  rejected: "el pago fue rechazado",
+  cancelled: "el pago se canceló",
+  amount_mismatch: "el monto pagado no coincide",
+};
+
+function StatusBadge({ o }: { o: Order }) {
+  if (o.status === "paid") return <Badge tone="green">Pagado</Badge>;
+  if (o.status === "shipped") return <Badge tone="sky">Enviado</Badge>;
+  if (o.status === "delivered") return <Badge tone="teal">Entregado</Badge>;
+  if (o.status === "cancelled") return <Badge tone="slate">Cancelado</Badge>;
+  return o.linkExpired ? <Badge tone="rose">Liga vencida</Badge> : <Badge tone="amber">Esperando pago</Badge>;
+}
+
+/** Pedidos de la tienda en linea: los que levanto el asistente, con su liga de pago y su estado. */
+export function StoreOrdersView() {
+  const panel = usePanel();
+  const fmt = useMemo(() => makeFormatters(panel.timezone), [panel.timezone]);
+  const [filter, setFilter] = useState<Filter>("all");
+  const res = usePolling<{ ok: true; orders: Order[] }>(`/api/store/orders?status=${filter}`, 15000);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const allowed = canAct(panel.role);
+  const orders = res.data?.orders;
+
+  async function act(o: Order, action: "mark_paid" | "cancel") {
+    const ask =
+      action === "mark_paid"
+        ? `¿Marcar el pedido #${o.number} como pagado? Úsalo si te pagó por otro medio (transferencia, efectivo). Se descuentan las piezas y se le avisa al cliente.`
+        : `¿Cancelar el pedido #${o.number}? Si después paga con la liga, el pedido vuelve a quedar como pagado.`;
+    if (!window.confirm(ask)) return;
+    setBusy(o.id);
+    setError(null);
+    const r = await api(`/api/store/orders/${o.id}`, { method: "POST", body: { action } });
+    if (!r.ok) setError(r.message);
+    await res.reload();
+    setBusy(null);
+  }
+
+  const pending = orders?.filter((o) => o.status === "awaiting_payment" && !o.linkExpired).length ?? 0;
+
+  return (
+    <div className="scroll-thin h-full overflow-y-auto">
+      <div className="mx-auto max-w-5xl space-y-5 p-4 lg:p-8">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Ventas</h1>
+          <p className="text-sm text-slate-500">
+            Pedidos que levantó el asistente. Al pagarse con la liga se marcan solos, se descuentan las piezas y se le confirma al cliente.
+            {filter === "all" && pending > 0 ? ` ${pending} esperando pago.` : ""}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {FILTERS.map((f) => (
+            <button
+              key={f.id}
+              onClick={() => setFilter(f.id)}
+              className={cx("rounded-full px-3 py-1 text-sm font-medium ring-1", filter === f.id ? "bg-teal-700 text-white ring-teal-700" : "bg-white text-slate-700 ring-slate-300 hover:bg-slate-50")}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        {error && <Alert>{error}</Alert>}
+        {res.error && !orders && <Alert>{res.error.message}</Alert>}
+
+        {!orders ? (
+          <div className="flex justify-center p-10 text-slate-400"><Spinner /></div>
+        ) : orders.length === 0 ? (
+          <div className="rounded-2xl bg-white p-8 text-center shadow-sm ring-1 ring-slate-200">
+            <p className="font-medium text-slate-900">{filter === "all" ? "Todavía no hay pedidos" : "No hay pedidos aquí"}</p>
+            <p className="mt-1 text-sm text-slate-500">
+              {filter === "all" ? (
+                <>Cuando un cliente compre por WhatsApp, el pedido aparece aquí. Para cobrar en línea, conecta Mercado Pago en <Link className="font-medium text-teal-700 hover:underline" href="/configuracion?tab=ventas">Ajustes → Ventas</Link>.</>
+              ) : (
+                "Prueba con otro filtro."
+              )}
+            </p>
+          </div>
+        ) : (
+          <ul className="space-y-3">
+            {orders.map((o) => (
+              <li key={o.id} className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-slate-900">Pedido #{o.number}</p>
+                      <StatusBadge o={o} />
+                      {o.stockShortage && <Badge tone="rose">Revisar existencias</Badge>}
+                    </div>
+                    <p className="text-sm text-slate-600">
+                      <Link href={`/clientes/${o.contactId}`} className="font-medium text-slate-800 hover:underline">{o.customerName}</Link>
+                      {o.customerPhone && /^\+?\d[\d \-]{6,}$/.test(o.customerPhone) ? ` · ${o.customerPhone}` : ""} · {fmt.dayLabel(o.createdAt)} {fmt.time(o.createdAt)}
+                    </p>
+                  </div>
+                  <p className="text-lg font-semibold tabular-nums text-slate-900">{money(o.totalCents)}</p>
+                </div>
+
+                <ul className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm">
+                  {o.items.map((i, n) => (
+                    <li key={n} className="flex justify-between gap-3">
+                      <span className="text-slate-700">
+                        {i.quantity} × {i.name}
+                        {i.variantLabel && <span className="text-slate-500"> · {i.variantLabel}</span>}
+                      </span>
+                      <span className="tabular-nums text-slate-600">{money(i.unitPriceCents * i.quantity)}</span>
+                    </li>
+                  ))}
+                  <li className="flex justify-between gap-3 text-slate-500">
+                    <span>Envío</span>
+                    <span className="tabular-nums">{o.shippingCents > 0 ? money(o.shippingCents) : "Gratis"}</span>
+                  </li>
+                </ul>
+
+                <div className="mt-3 space-y-1 text-sm text-slate-600">
+                  <p>
+                    <span className="text-slate-500">Enviar a:</span> {o.shippingAddress}
+                    {o.mapsUrl && (
+                      <>
+                        {" · "}
+                        <a href={o.mapsUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-teal-700 hover:underline">Ver en el mapa</a>
+                      </>
+                    )}
+                  </p>
+                  {o.notes && <p><span className="text-slate-500">Nota:</span> {o.notes}</p>}
+                  {o.status === "paid" && o.paidAt && (
+                    <p className="text-green-800">Pagado {fmt.dayLabel(o.paidAt)} {fmt.time(o.paidAt)}{o.paymentProvider === "manual" ? " (marcado a mano)" : " con Mercado Pago"}.</p>
+                  )}
+                  {o.status === "awaiting_payment" && o.paymentStatus && PAYMENT_STATUS[o.paymentStatus] && <p className="text-amber-800">Mercado Pago: {PAYMENT_STATUS[o.paymentStatus]}.</p>}
+                  {o.status === "awaiting_payment" && !o.paymentUrl && <p className="text-amber-800">Sin liga de pago: cobra por otro medio y márcalo como pagado.</p>}
+                  {o.status === "cancelled" && <p className="text-slate-500">Cancelado{o.cancelReason ? `: ${o.cancelReason}` : "."}</p>}
+                </div>
+
+                {o.status === "awaiting_payment" && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {o.paymentUrl && !o.linkExpired && (
+                      <Button variant="secondary" className="px-3 py-1.5 text-xs" onClick={() => void navigator.clipboard?.writeText(o.paymentUrl!)}>Copiar liga de pago</Button>
+                    )}
+                    {allowed && (
+                      <>
+                        <Button className="px-3 py-1.5 text-xs" loading={busy === o.id} onClick={() => act(o, "mark_paid")}>Marcar como pagado</Button>
+                        <Button variant="ghost" className="px-3 py-1.5 text-xs text-rose-700" disabled={busy === o.id} onClick={() => act(o, "cancel")}>Cancelar</Button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}

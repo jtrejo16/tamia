@@ -2,6 +2,7 @@ import { loadCatalog, storeProductImages, withTenant, type CatalogProduct } from
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { ADDRESS_TOOLS } from "./addresses";
+import { STORE_ORDER_TOOLS } from "./store-orders";
 import { formatMoney } from "./format";
 import { defineModuleTool, registerModulePrompt, registerModuleTools } from "./modules";
 import type { ToolResult } from "./types";
@@ -127,12 +128,13 @@ const enviarFoto = defineModuleTool({
   },
 });
 
-registerModuleTools("tienda", [buscarProductos, enviarFoto, ...ADDRESS_TOOLS]);
+registerModuleTools("tienda", [buscarProductos, enviarFoto, ...ADDRESS_TOOLS, ...STORE_ORDER_TOOLS]);
 
 registerModulePrompt("tienda", {
   tasks: [
     "- Responder dudas de productos, precios, tallas, colores y existencias usando buscar_productos, y mandar fotos con enviar_foto_producto.",
     "- Tomar y guardar la dirección de entrega del cliente (también desde la ubicación que mande por WhatsApp).",
+    "- Levantar el pedido y mandar la liga de pago (crear_pedido_tienda, liga_de_pago).",
   ],
   truthRules: [
     "Productos, precios, variantes (tallas, colores) y existencias salen SOLO de buscar_productos. Si un producto o una variante no aparece, no lo venden: no lo ofrezcas. Si está agotado (disponible: false), dilo y ofrece otra variante o producto que sí haya.",
@@ -143,7 +145,8 @@ registerModulePrompt("tienda", {
 2. Si pregunta qué venden, resume las categorías y pregunta qué busca; no pegues listas enormes.
 3. Cuando pida ver un producto, o una foto ayude a decidir, usa enviar_foto_producto (con variante_id si pidió un color o talla concretos). No describas una foto que no mandaste.
 4. Di los precios en pesos y menciona las opciones que tiene el producto (por ejemplo tallas y colores disponibles).
-5. Si quiere comprar, toma nota del producto, la variante y la cantidad, y resuelve la DIRECCIÓN DE ENTREGA (abajo). Después usa escalar_a_humano (tipo otro) con el resumen (producto, variante, cantidad y dirección) para que una persona del equipo cierre la venta y el pago.
+5. Si quiere comprar, toma nota del producto, la variante y la cantidad, y resuelve la DIRECCIÓN DE ENTREGA (abajo). Con la dirección lista, llama crear_pedido_tienda SIN confirmado, lee el resumen (productos, envío, total y dirección) y, cuando diga que sí, llámala con confirmado=true. Si devuelve liga_de_pago, mándasela completa y tal cual; si no, sigue su instrucción.
+6. Si pide otra vez la liga, se le venció o no le abre, usa liga_de_pago. Nunca inventes ni modifiques una liga.
 
 DIRECCIÓN DE ENTREGA:
 1. Consulta direccion_de_envio. Si tiene una predeterminada, pregúntale si se lo envían ahí (dísela completa); si dice que sí, usa elegir_direccion. Si cambió, pide la nueva.
@@ -151,7 +154,7 @@ DIRECCIÓN DE ENTREGA:
 3. Si escribe la dirección a mano, toma esos datos y usa pedir_ubicacion para que marque en el mapa el punto exacto (le sirve al repartidor). Si no quiere o no puede, sigue sin la ubicación.
 4. Cuando mande su ubicación, consulta direccion_de_envio: trae la dirección sugerida por el mapa. Si el cliente ya escribió calle y número, usa los suyos y toma del mapa solo lo que falte. Si no, confirma siempre el número exterior (el del mapa puede estar mal) y pregunta lo que falte: colonia, código postal. Una o dos preguntas a la vez.
 5. Antes de guardar, si no lo dijo, pregunta en UN solo mensaje si tiene número interior y alguna referencia para el repartidor (entre qué calles, color de la casa). Si dice que no, sigue.
-6. Llama guardar_direccion SIN confirmado (con usar_ubicacion=true si salió de la ubicación), lee el resumen al cliente y pregunta SOLO si es correcta. En ese mensaje no digas que vas a pasar el pedido a alguien. Cuando diga que sí, llámala con confirmado=true.
+6. No le pidas confirmar la dirección con tus propias palabras: llama guardar_direccion SIN confirmado (con usar_ubicacion=true si salió de la ubicación), lee ESE resumen al cliente y pregunta SOLO si es correcta (es la única confirmación de la dirección). En ese mensaje no digas que vas a pasar el pedido a alguien. Cuando diga que sí, llámala con confirmado=true.
 7. Nunca inventes una calle, número, colonia o código postal.`,
-  escalation: "COMPRAS: por ahora el cobro y el envío los cierra una persona del equipo. Solo cuando el cliente ya eligió producto, variante y cantidad Y su dirección quedó guardada (o elegida), llama escalar_a_humano con ese resumen; nunca digas que «pasas el pedido al equipo» antes de llamarla. No inventes formas de pago, costos de envío ni tiempos de entrega.",
+  escalation: "COMPRAS: el pedido y la liga de pago los genera crear_pedido_tienda. Escala a una persona solo si la herramienta lo indica (el negocio no cobra en línea o falló la liga), si el cliente ya pagó y tiene un problema, o si pide algo fuera del catálogo. No inventes formas de pago, costos de envío ni tiempos de entrega.",
 });

@@ -146,6 +146,28 @@ describe("dirección de entrega", () => {
     expect((await saved(w)).filter((r) => r.isDefault).map((r) => r.id)).toEqual([home.id]);
   });
 
+  it("si al confirmar el modelo agrega una referencia vacía o el estado, no vuelve a preguntar", async () => {
+    const w = await store();
+    const ctx = await ctxOf(w);
+    const base = { calle: "Calle 60", numero_exterior: "491", colonia: "Centro", ciudad: "Mérida" };
+    expect((await call("guardar_direccion", base, ctx)).requiere_confirmacion).toBe(true);
+    ctx.inboundCount += 1;
+    const r = await call("guardar_direccion", { ...base, referencias: "sin referencias", estado: "Yucatán", confirmado: true }, ctx);
+    expect(r).toMatchObject({ ok: true });
+    expect((await saved(w))[0]).toMatchObject({ references: null, state: "Yucatán" });
+  });
+
+  it("si el modelo repite el resumen tras el sí del cliente, le pide confirmar sin volver a preguntar", async () => {
+    const w = await store();
+    const ctx = await ctxOf(w);
+    await call("guardar_direccion", casa, ctx);
+    ctx.inboundCount += 1;
+    const again = await call("guardar_direccion", casa, ctx);
+    expect(again).toMatchObject({ ya_resumido: true });
+    expect(again.requiere_confirmacion).toBeUndefined();
+    expect(await call("guardar_direccion", { ...casa, confirmado: true }, ctx)).toMatchObject({ ok: true });
+  });
+
   it("pedir_ubicacion agrega el boton una sola vez por respuesta", async () => {
     const w = await store();
     const ctx = await ctxOf(w);

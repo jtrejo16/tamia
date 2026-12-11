@@ -31,6 +31,7 @@ const MESSAGES: Record<string, string> = {
   same_contact: "Elige dos clientes distintos.",
   phone_taken: "Ese teléfono ya pertenece a otro cliente.",
   module_off: "Esta función no está activada para tu negocio.",
+  already_paid: "Ese pedido ya está pagado; no se puede cambiar así.",
   sin_cupo: "No hay lugar a esa hora con el aforo configurado.",
   duplicate: "Ya existe uno con ese nombre.",
   bad_session: "Sesión de prueba inválida.",

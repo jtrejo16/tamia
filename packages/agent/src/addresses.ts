@@ -73,6 +73,11 @@ export function formatAddress(a: Pick<AddressRow, "street" | "extNumber" | "intN
   return a.references ? `${line}. Referencias: ${a.references}` : line;
 }
 
+/** "sin referencias", "ninguna", "no", "N/A"... = nada. */
+const emptyish = (v: string | undefined): string | null => {
+  const t = v?.trim() ?? "";
+  return !t || /^(sin\s+\w+|ningun[oa]?|no|n\/?a|-+|\.)$/i.test(t) ? null : t;
+};
 const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 // ------------------------------------------------------------------------------------- herramientas
@@ -159,16 +164,26 @@ const guardarDireccion = defineModuleTool({
     const row = {
       street: args.calle,
       extNumber: args.numero_exterior,
-      intNumber: args.numero_interior || null,
+      intNumber: emptyish(args.numero_interior),
       neighborhood: args.colonia,
       city: args.ciudad,
       state: args.estado || null,
       postalCode: args.codigo_postal || null,
-      references: args.referencias || null,
+      references: emptyish(args.referencias),
       label: args.etiqueta || null,
     };
     const summary = `Dirección de entrega: ${formatAddress(row)}.`;
-    const { confirmado: _c, ...keyArgs } = args;
+    // La confirmacion se liga a lo que identifica la direccion: si el modelo agrega una referencia o el estado al confirmar,
+    // no se le vuelve a preguntar al cliente lo mismo.
+    const keyArgs = {
+      calle: norm(row.street),
+      numero: norm(row.extNumber),
+      interior: norm(row.intNumber),
+      colonia: norm(row.neighborhood),
+      ciudad: norm(row.city),
+      cp: norm(row.postalCode),
+      id: args.direccion_id ?? "",
+    };
     const gate = confirmationGate(ctx, "guardar_direccion", keyArgs, args.confirmado, summary);
     if (gate) return gate;
 

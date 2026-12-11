@@ -9,6 +9,7 @@ export { consultMenu } from "./restaurant";
 import "./store"; // registra el modulo de tienda en linea (catalogo, fotos y direcciones)
 export * from "./geocode";
 export { formatAddress, parseLocationBody } from "./addresses";
+export { shippingFor } from "./store-orders";
 export { consultCatalog } from "./store";
 export * from "./reservations";
 export * from "./policy";

@@ -10,12 +10,13 @@ import { ChannelTab } from "./channel-view";
 import { SocialTab } from "./social-view";
 import { VoiceTab } from "./voice-view";
 import { CalendarTab } from "./calendar-view";
+import { SalesTab } from "./sales-settings-view";
 import { UsersTab } from "./users-view";
 import { NotificationsTab, ReviewsTab } from "./features-view";
 import { AppearanceTab } from "./appearance-view";
 
 type Config = Serialized<ConfigSnapshot>;
-type Tab = "negocio" | "asistente" | "servicios" | "equipo" | "horarios" | "conocimiento" | "plantillas" | "whatsapp" | "redes" | "llamadas" | "calendario" | "avisos" | "resenas" | "apariencia" | "usuarios";
+type Tab = "negocio" | "asistente" | "servicios" | "equipo" | "horarios" | "conocimiento" | "plantillas" | "whatsapp" | "redes" | "llamadas" | "calendario" | "avisos" | "resenas" | "apariencia" | "ventas" | "usuarios";
 
 const TABS: Array<{ id: Tab; label: string; ownerOnly?: boolean }> = [
   { id: "negocio", label: "Negocio" },
@@ -28,6 +29,7 @@ const TABS: Array<{ id: Tab; label: string; ownerOnly?: boolean }> = [
   { id: "redes", label: "Messenger e Instagram" },
   { id: "llamadas", label: "Llamadas" },
   { id: "calendario", label: "Calendario" },
+  { id: "ventas", label: "Ventas" },
   { id: "avisos", label: "Avisos" },
   { id: "resenas", label: "Reseñas" },
   { id: "plantillas", label: "Plantillas" },
@@ -37,6 +39,8 @@ const TABS: Array<{ id: Tab; label: string; ownerOnly?: boolean }> = [
 
 /** Pestañas del modulo de citas: un negocio sin ese modulo (por ejemplo un restaurante) no las ve. */
 const CITAS_TABS = new Set<Tab>(["servicios", "equipo", "calendario", "resenas"]);
+/** Pestañas de la tienda en linea. */
+const TIENDA_TABS = new Set<Tab>(["ventas"]);
 
 const field =
   "w-full rounded-lg bg-white px-3 py-2 text-sm text-slate-900 ring-1 ring-slate-300 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 disabled:bg-slate-50 disabled:text-slate-500";
@@ -158,7 +162,7 @@ export function ConfigView() {
         {!editable && <Alert tone="amber">Solo el dueño puede cambiar la configuración. Tú puedes consultarla.</Alert>}
 
         <div className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-visible">
-          {TABS.filter((t) => (!t.ownerOnly || editable) && (!CITAS_TABS.has(t.id) || panel.modules.includes("citas"))).map((t) => (
+          {TABS.filter((t) => (!t.ownerOnly || editable) && (!CITAS_TABS.has(t.id) || panel.modules.includes("citas")) && (!TIENDA_TABS.has(t.id) || panel.modules.includes("tienda"))).map((t) => (
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
@@ -184,6 +188,8 @@ export function ConfigView() {
           <NotificationsTab editable={editable} />
         ) : tab === "resenas" ? (
           <ReviewsTab editable={editable} />
+        ) : tab === "ventas" ? (
+          <SalesTab editable={editable} />
         ) : tab === "apariencia" ? (
           <AppearanceTab editable={editable} />
         ) : tab === "usuarios" && editable ? (

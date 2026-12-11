@@ -2,7 +2,7 @@ import { createGeocoder } from "@empleado/agent";
 import { SocialClient, WhatsAppClient } from "@empleado/channels";
 import { createDb, tenants, withTenant, type DbHandle } from "@empleado/db";
 import { eq } from "drizzle-orm";
-import { MercadoPagoClient, emailDepsFromEnv, loadModelSettingsRaw, reconcileSubscriptions, syncAppointmentsToGoogle } from "@empleado/inbox";
+import { MercadoPagoClient, createStorePaymentLinks, emailDepsFromEnv, loadModelSettingsRaw, reconcileSubscriptions, syncAppointmentsToGoogle } from "@empleado/inbox";
 import {
   GroqTranscriber,
   ManagedLLM,
@@ -19,6 +19,7 @@ import { createInboundProcessor } from "./processors/inbound";
 import { createOutboundProcessor, type Sender } from "./processors/outbound";
 import { createNotificationScanner } from "./processors/notifications";
 import { createOrderScanner } from "./processors/orders";
+import { createStoreOrderScanner } from "./processors/store-orders";
 import { createReminderScanner } from "./processors/reminders";
 import { createReviewScanner } from "./processors/reviews";
 import { createStatusProcessor } from "./processors/status";
@@ -108,10 +109,15 @@ export function startSystem(config: WorkerConfig, system: WorkerSystem): () => v
   // El modo de IA puede cambiar desde el panel del operador: se consulta en cada nota de voz.
   const openRouterAllowed = async () => Boolean(openRouter) && (Boolean(config.transcriptionModel) || (await llm.mode()) === "paid");
 
+  // App de Mercado Pago de Jovia: cada negocio conecta SU cuenta y el asistente cobra con ligas de esa cuenta.
+  const mpClientId = process.env.MERCADOPAGO_CLIENT_ID?.trim();
+  const mpClientSecret = process.env.MERCADOPAGO_CLIENT_SECRET?.trim();
+  const mpStore = mpClientId && mpClientSecret ? { clientId: mpClientId, clientSecret: mpClientSecret, key: config.encryptionKey } : null;
   const inbound = createInboundProcessor({
     db: db.db,
     llm,
     geocoder: createGeocoder({ googleApiKey: config.googleMapsApiKey }),
+    payments: mpStore ? createStorePaymentLinks(db.db, mpStore, process.env.PUBLIC_BASE_URL?.trim() || null) : undefined,
     enqueueOutbound: enqueue.outbound,
     lock,
     limiter,
@@ -204,6 +210,7 @@ export function startSystem(config: WorkerConfig, system: WorkerSystem): () => v
   });
   const scanReviews = createReviewScanner({ db: db.db, enqueueOutbound: enqueue.outbound, log });
   const scanOrders = createOrderScanner({ db: db.db, email, baseUrl: process.env.PUBLIC_BASE_URL?.trim() || null, log });
+  const scanStoreOrders = createStoreOrderScanner({ db: db.db, email, baseUrl: process.env.PUBLIC_BASE_URL?.trim() || null, log });
   let scanningExtras = false;
   const extras = setInterval(() => {
     if (scanningExtras) return;
@@ -211,6 +218,7 @@ export function startSystem(config: WorkerConfig, system: WorkerSystem): () => v
     Promise.all([
       scanNotifications().then((r) => r.sent + r.errors > 0 && log("notifications.scan", r)),
       scanOrders().then((r) => r.sent + r.errors > 0 && log("orders.scan", r)),
+      scanStoreOrders().then((r) => r.sent + r.errors > 0 && log("store_orders.scan", r)),
       scanReviews().then((r) => {
         if (r.sent + r.errors > 0) {
           log("reviews.scan", r);

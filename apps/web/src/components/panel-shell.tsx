@@ -63,7 +63,10 @@ const MODULE_NAV: Record<string, NavItem[]> = {
     { href: "/reservaciones", label: "Reservaciones", icon: ICONS.calendar, badge: "reservations" },
     { href: "/menu", label: "Menú", icon: ICONS.utensils, badge: null },
   ],
-  tienda: [{ href: "/catalogo", label: "Catálogo", icon: ICONS.tag, badge: null }],
+  tienda: [
+    { href: "/ventas", label: "Ventas", icon: ICONS.bag, badge: null },
+    { href: "/catalogo", label: "Catálogo", icon: ICONS.tag, badge: null },
+  ],
 };
 
 /** Menu del panel de un negocio: el nucleo, mas las pantallas de sus modulos. Con "citas" queda igual que siempre. */

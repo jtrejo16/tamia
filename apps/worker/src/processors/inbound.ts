@@ -1,4 +1,4 @@
-import { ensureConversation, recordOwnerMessage, runAgentTurn, type Geocoder } from "@empleado/agent";
+import { ensureConversation, recordOwnerMessage, runAgentTurn, type Geocoder, type PaymentLinks } from "@empleado/agent";
 import { tenantAccess } from "@empleado/inbox";
 import { parseReminderPayload, type InboundJobData, type OutboundJobData } from "@empleado/channels";
 import type { Database } from "@empleado/db";
@@ -28,6 +28,8 @@ export interface InboundDeps {
   transcribeAudio?: (job: InboundJobData) => Promise<{ text: string; model: string; seconds: number | null; costUsd: number } | null>;
   /** Ubicacion → direccion de entrega (tienda en linea). */
   geocoder?: Geocoder;
+  /** Ligas de pago de la tienda (Mercado Pago del negocio). */
+  payments?: PaymentLinks;
   now?: () => Date;
   log?: Logger;
 }
@@ -142,6 +144,7 @@ export function createInboundProcessor(deps: InboundDeps) {
         externalMessageId: message.id,
         now: deps.now?.(),
         geocoder: deps.geocoder,
+        payments: deps.payments,
       });
 
       const queued =

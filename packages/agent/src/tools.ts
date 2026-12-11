@@ -92,6 +92,16 @@ export function confirmationGate(
     pending !== undefined &&
     ctx.now.getTime() - new Date(pending.createdAt).getTime() < PENDING_TTL_MS;
 
+  // El modelo vuelve a pedir el MISMO resumen despues de que el cliente ya contesto: no se le pregunta otra vez lo mismo
+  // al cliente; se le recuerda al modelo que, si la respuesta fue que si, confirme ahora (la accion sigue pendiente).
+  if (!confirmado && pending && fresh && pending.tool === tool && pending.key === key && pending.inboundCount < ctx.inboundCount) {
+    return {
+      ya_resumido: true,
+      resumen: summary,
+      instruccion:
+        "Ya le leíste este mismo resumen y el cliente ya respondió. Si dijo que sí, vuelve a llamar esta herramienta AHORA con los mismos argumentos y confirmado=true (no le preguntes otra vez). Si pidió un cambio, llámala con los datos nuevos. Si dijo que no, no la llames.",
+    };
+  }
   if (confirmado && pending && fresh && pending.tool === tool && pending.key === key) {
     if (pending.inboundCount < ctx.inboundCount) return null; // el cliente respondio despues
     return {
