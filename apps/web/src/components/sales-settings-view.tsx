@@ -27,16 +27,16 @@ const pesos = (cents: number | null) => (cents === null ? "" : (cents / 100).toF
 /** Pestaña "Ventas" de Ajustes (tienda en linea): cuenta de Mercado Pago, costo de envio y vigencia de la liga. */
 export function SalesTab({ editable }: { editable: boolean }) {
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [form, setForm] = useState({ shippingFee: "", freeShippingFrom: "", paymentLinkHours: "48" });
+  const [form, setForm] = useState({ shippingFee: "", freeShippingFrom: "", paymentLinkHours: "48", paymentReminderHours: "3" });
   const [notice, setNotice] = useState<Notice | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
-  const [busy, setBusy] = useState<"save" | "disconnect" | null>(null);
+  const [busy, setBusy] = useState<"save" | "disconnect" | "templates" | null>(null);
 
   const load = useCallback(async () => {
     const res = await api<{ ok: true; settings: Settings }>("/api/store/settings");
     if (!res.ok) return setNotice({ tone: "rose", text: res.message });
     setSettings(res.settings);
-    setForm({ shippingFee: pesos(res.settings.shippingFeeCents), freeShippingFrom: pesos(res.settings.freeShippingFromCents), paymentLinkHours: String(res.settings.paymentLinkHours) });
+    setForm({ shippingFee: pesos(res.settings.shippingFeeCents), freeShippingFrom: pesos(res.settings.freeShippingFromCents), paymentLinkHours: String(res.settings.paymentLinkHours), paymentReminderHours: String(res.settings.paymentReminderHours) });
   }, []);
 
   useEffect(() => {
@@ -51,13 +51,21 @@ export function SalesTab({ editable }: { editable: boolean }) {
     e.preventDefault();
     setBusy("save");
     setErrors([]);
-    const res = await api<{ ok: true }>("/api/store/settings", { method: "POST", body: { ...form, paymentLinkHours: Number(form.paymentLinkHours) } });
+    const res = await api<{ ok: true }>("/api/store/settings", { method: "POST", body: { ...form, paymentLinkHours: Number(form.paymentLinkHours), paymentReminderHours: Number(form.paymentReminderHours) } });
     setBusy(null);
     if (!res.ok) {
       setErrors(res.details ?? [res.message]);
       return;
     }
     setNotice({ tone: "green", text: "Guardado. El asistente usa estos montos desde el siguiente pedido." });
+    await load();
+  }
+
+  async function createTemplates() {
+    setBusy("templates");
+    const res = await api<{ ok: true; template: { created: string[]; existing: string[] } }>("/api/features/tienda", { method: "POST" });
+    setBusy(null);
+    setNotice(res.ok ? { tone: "green", text: res.template.created.length ? "Pedimos las plantillas a WhatsApp. Meta las revisa (suele tardar unos minutos u horas); mientras tanto los avisos salen con texto normal." : "Las plantillas ya estaban creadas." } : { tone: "rose", text: res.message });
     await load();
   }
 
@@ -148,6 +156,15 @@ export function SalesTab({ editable }: { editable: boolean }) {
               {!["24", "48", "72", "168"].includes(form.paymentLinkHours) && <option value={form.paymentLinkHours}>{form.paymentLinkHours} horas</option>}
             </select>
           </label>
+          <label className="block space-y-1 text-sm font-medium text-slate-700">
+            Recordar el pago al cliente
+            <select className={field} value={form.paymentReminderHours} onChange={(e) => setForm({ ...form, paymentReminderHours: e.target.value })} disabled={!editable}>
+              {[["0", "No recordar"], ["1", "A la hora"], ["3", "A las 3 horas"], ["6", "A las 6 horas"], ["24", "A las 24 horas"]].map(([v, l]) => (
+                <option key={v} value={v}>{l}</option>
+              ))}
+              {!["0", "1", "3", "6", "24"].includes(form.paymentReminderHours) && <option value={form.paymentReminderHours}>{form.paymentReminderHours} horas</option>}
+            </select>
+          </label>
         </div>
         <p className="text-xs text-slate-500">
           {fee > 0 ? `Cada pedido paga $${fee.toLocaleString("es-MX")} de envío` : "El envío es gratis"}
@@ -156,6 +173,29 @@ export function SalesTab({ editable }: { editable: boolean }) {
         {errors.length > 0 && <Alert>{errors.join(" ")}</Alert>}
         {editable && <Button type="submit" loading={busy === "save"}>Guardar</Button>}
       </form>
+
+      {settings.hasWhatsApp && (
+        <section className="space-y-3 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
+          <div>
+            <h2 className="font-semibold text-slate-900">Avisos al cliente por WhatsApp</h2>
+            <p className="text-sm text-slate-600">
+              Avisamos al cliente cuando su pago se acredita o falla, cuando el pedido sale y cuando se entrega, y le recordamos el pago pendiente. Si el cliente escribió en las últimas 24 horas
+              va un mensaje normal; después de ese tiempo WhatsApp solo permite <strong>plantillas aprobadas por Meta</strong>. Sin ellas, esos avisos no llegan.
+            </p>
+          </div>
+          <ul className="divide-y divide-slate-100 text-sm">
+            {settings.templates.map((t) => (
+              <li key={t.name} className="flex items-center justify-between gap-3 py-1.5">
+                <code className="text-slate-700">{t.name}</code>
+                {t.status === "approved" ? <Badge tone="green">Aprobada</Badge> : t.status === "pending" ? <Badge tone="amber">En revisión</Badge> : t.status === "rejected" ? <Badge tone="rose">Rechazada</Badge> : t.status ? <Badge tone="slate">{t.status}</Badge> : <Badge tone="slate">Sin crear</Badge>}
+              </li>
+            ))}
+          </ul>
+          {editable && settings.templates.some((t) => t.status === null || t.status === "draft") && (
+            <Button variant="secondary" loading={busy === "templates"} onClick={createTemplates}>Crear plantillas en WhatsApp</Button>
+          )}
+        </section>
+      )}
     </div>
   );
 }

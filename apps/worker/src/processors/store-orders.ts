@@ -1,5 +1,5 @@
-import { auditLog, notificationSettings, storeOrderItems, storeOrders, storeOrdersToCheck, storeOrdersToNotify, tenants, withTenant, type Database } from "@empleado/db";
-import { checkStoreOrderPayment, sendEmail, type EmailDeps, type MercadoPagoAppDeps } from "@empleado/inbox";
+import { auditLog, notificationSettings, storeOrderItems, storeOrders, storeOrdersToCheck, storeOrdersToNotify, storeOrdersToRemind, tenants, withTenant, type Database } from "@empleado/db";
+import { checkStoreOrderPayment, remindStoreOrderPayment, sendEmail, type EmailDeps, type MercadoPagoAppDeps } from "@empleado/inbox";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { Logger } from "../config";
 
@@ -125,6 +125,34 @@ export function createStorePaymentChecker(deps: StorePaymentCheckDeps) {
       } catch (error) {
         out.errors++;
         deps.log?.("store_orders.check_error", { ...job, error: error instanceof Error ? error.message : String(error) });
+      }
+    }
+    return out;
+  };
+}
+
+export interface StoreReminderDeps {
+  db: Database;
+  enqueueOutbound: (job: { tenantId: string; messageId: string }) => Promise<unknown>;
+  now?: () => Date;
+  log?: Logger;
+}
+
+/** Recuerda UNA vez el pago a los pedidos con liga sin pagar (segun las horas del negocio). Lo llama el worker cada minuto. */
+export function createStoreReminderScanner(deps: StoreReminderDeps) {
+  return async (): Promise<{ sent: number; skipped: number; errors: number }> => {
+    const due = await storeOrdersToRemind(deps.db, 50);
+    const out = { sent: 0, skipped: 0, errors: 0 };
+    for (const job of due) {
+      try {
+        const r = await remindStoreOrderPayment(deps.db, job.tenantId, job.orderId, deps.now?.());
+        if (r.status === "sent") {
+          out.sent++;
+          if (r.messageId) await deps.enqueueOutbound({ tenantId: job.tenantId, messageId: r.messageId }).catch(() => {});
+        } else out.skipped++;
+      } catch (error) {
+        out.errors++;
+        deps.log?.("store_orders.remind_error", { ...job, error: error instanceof Error ? error.message : String(error) });
       }
     }
     return out;

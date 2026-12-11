@@ -128,6 +128,12 @@ export async function storeOrdersToNotify(db: Database, limit = 50): Promise<Arr
   return rows.map((r) => ({ tenantId: r.tenant_id, orderId: r.order_id }));
 }
 
+/** Pedidos de la tienda con la liga sin pagar a los que ya toca recordarles el pago (una vez). Solo ids. */
+export async function storeOrdersToRemind(db: Database, limit = 50): Promise<Array<{ tenantId: string; orderId: string }>> {
+  const rows = await db.execute<{ tenant_id: string; order_id: string }>(sql`select * from store_orders_to_remind(${limit})`);
+  return rows.map((r) => ({ tenantId: r.tenant_id, orderId: r.order_id }));
+}
+
 /** Pedidos de la tienda que esperan pago con una orden de Mercado Pago (ultimos 3 dias): el worker revisa como van. Solo ids. */
 export async function storeOrdersToCheck(db: Database, limit = 50): Promise<Array<{ tenantId: string; orderId: string }>> {
   const rows = await db.execute<{ tenant_id: string; order_id: string }>(sql`select * from store_orders_to_check(${limit})`);

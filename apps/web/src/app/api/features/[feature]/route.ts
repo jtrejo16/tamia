@@ -34,6 +34,11 @@ export const GET = authed<{ feature: string }>(async (_req, ctx, { feature }) =>
 });
 
 export const POST = authed<{ feature: string }>(async (req, ctx, { feature }) => {
+  // Avisos de la tienda: no hay ajustes que guardar aqui, solo se piden a Meta las plantillas (idempotente).
+  if (feature === "tienda") {
+    const r = await createFeatureTemplate(getDb(), graph(), ctx, "tienda");
+    return r.ok ? NextResponse.json({ ok: true, template: { created: r.created, existing: r.existing } }) : respond(r);
+  }
   if (feature !== "avisos" && feature !== "resenas") return failure("not_found");
   const body = await readJson(req);
   const saved = feature === "avisos" ? await saveNotificationSettings(getDb(), ctx, body) : await saveReviewSettings(getDb(), ctx, body);

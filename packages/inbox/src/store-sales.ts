@@ -1,7 +1,9 @@
 import type { PaymentLinkInput, PaymentLinkResult, PaymentLinks } from "@empleado/agent";
+import { encodeTemplateMessage, isWithinServiceWindow, STORE_TEMPLATES, storeNoticeParams, type StoreNoticeKind } from "@empleado/channels";
 import {
   auditLog,
   channels,
+  contacts,
   conversations,
   messages,
   paymentConnectionTenant,
@@ -10,6 +12,7 @@ import {
   storeOrders,
   storeSettings,
   storeVariants,
+  templates,
   tenants,
   withTenant,
   type Database,
@@ -18,7 +21,7 @@ import {
 } from "@empleado/db";
 import { decryptSecret, encryptSecret, hasModule, modulesFor } from "@empleado/shared";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { parsePriceToCents } from "./csv";
 import { can, fail, type Failure, type PanelContext, type Success } from "./types";
 
@@ -305,23 +308,54 @@ export async function markStoreOrderPaid(
   });
 
   // Confirmacion al cliente por la misma conversacion.
-  const messageId = await queueCustomerMessage(tx, input.tenantId, order, `¡Recibimos tu pago! ✅ Tu pedido #${order.number} por ${moneyLabel(order.totalCents)} quedó pagado. Te avisamos por aquí cuando lo enviemos.`);
+  const messageId = await queueStoreNotice(tx, input.tenantId, order, "paid", `¡Recibimos tu pago! ✅ Tu pedido #${order.number} por ${moneyLabel(order.totalCents)} quedó pagado. Te avisamos por aquí cuando lo enviemos.`, input.now);
   return { applied: true, messageId };
 }
 
-/** Deja en cola un mensaje al cliente por la conversacion del pedido (no en el probador ni en llamadas). Devuelve su id, o null si no hay a donde mandarlo. */
-async function queueCustomerMessage(tx: Tx, tenantId: string, order: { conversationId: string | null }, body: string): Promise<string | null> {
+type OrderRow = typeof storeOrders.$inferSelect;
+
+/**
+ * Deja en cola un aviso al cliente por la conversacion del pedido (no en el probador ni en llamadas). Devuelve su id, o null si no
+ * hay a donde mandarlo. Dentro de la ventana de 24 h de WhatsApp va el texto libre; fuera de ella solo se permiten plantillas: si el
+ * negocio ya tiene la plantilla aprobada se usa esa, y si no se deja el texto (el envio lo marcara como fuera de ventana).
+ */
+async function queueStoreNotice(
+  tx: Tx,
+  tenantId: string,
+  order: OrderRow,
+  kind: StoreNoticeKind,
+  text: string,
+  now: Date,
+  extra: { carrier?: string | null; trackingNumber?: string | null; trackingUrl?: string | null } = {},
+): Promise<string | null> {
   if (!order.conversationId) return null;
   const [conv] = await tx
-    .select({ channelId: conversations.channelId, type: channels.type })
+    .select({ channelId: conversations.channelId, type: channels.type, lastInboundAt: conversations.lastInboundAt })
     .from(conversations)
     .innerJoin(channels, eq(channels.id, conversations.channelId))
     .where(eq(conversations.id, order.conversationId));
   if (!conv || conv.type === "playground" || conv.type === "voice") return null;
+
+  let type: "text" | "template" = "text";
+  let body = text;
+  if (conv.type === "whatsapp" && !isWithinServiceWindow(conv.lastInboundAt, now)) {
+    const def = STORE_TEMPLATES[kind];
+    const [approved] = await tx
+      .select({ id: templates.id })
+      .from(templates)
+      .where(and(eq(templates.channelId, conv.channelId), eq(templates.name, def.name), eq(templates.language, def.language), eq(templates.status, "approved")));
+    if (approved) {
+      const [tenant] = await tx.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId));
+      type = "template";
+      body = encodeTemplateMessage(def, storeNoticeParams(kind, { customer: order.customerName.split(/\s+/)[0] ?? order.customerName, number: order.number, business: tenant?.name ?? "la tienda", paymentUrl: order.paymentUrl, ...extra }), []);
+    }
+  }
   const [m] = await tx
     .insert(messages)
-    .values({ tenantId, conversationId: order.conversationId, channelId: conv.channelId, direction: "out", sender: "bot", type: "text", body, status: "queued" })
+    .values({ tenantId, conversationId: order.conversationId, channelId: conv.channelId, direction: "out", sender: "bot", type, body, status: "queued" })
     .returning({ id: messages.id });
+  // Una plantilla no abre la ventana de 24 h (lastInboundAt no se toca), pero si cuenta como ultimo mensaje.
+  if (type === "template") await tx.update(conversations).set({ lastMessageAt: now, updatedAt: now }).where(eq(conversations.id, order.conversationId));
   return m?.id ?? null;
 }
 
@@ -386,7 +420,7 @@ async function syncStoreOrderFromMp(db: Database, deps: MercadoPagoAppDeps, tena
       if (order.status === "awaiting_payment") {
         await tx.update(storeOrders).set({ paymentId: String(paymentId), paymentStatus: status, updatedAt: now }).where(eq(storeOrders.id, order.id));
         const text = unpaidMessage(status, order.number);
-        if (text && order.paymentStatus !== status) messageId = await queueCustomerMessage(tx, tenantId, order, text);
+        if (text && order.paymentStatus !== status) messageId = await queueStoreNotice(tx, tenantId, order, "payment_failed", text, now);
       }
       return { status: "updated", tenantId, orderId, paymentStatus: status, messageId };
     }
@@ -417,6 +451,11 @@ export interface StoreSalesSettingsView {
   shippingFeeCents: number;
   freeShippingFromCents: number | null;
   paymentLinkHours: number;
+  /** Horas para recordar el pago UNA vez (0 = no recordar). */
+  paymentReminderHours: number;
+  /** El negocio tiene WhatsApp: los avisos fuera de la ventana de 24 h necesitan plantillas aprobadas. */
+  hasWhatsApp: boolean;
+  templates: Array<{ name: string; status: string | null }>;
 }
 
 export async function getStoreSalesSettings(db: Database, ctx: PanelContext, options: { mercadoPagoAvailable: boolean }): Promise<Success<{ settings: StoreSalesSettingsView }> | Failure<"forbidden" | "module_off">> {
@@ -425,6 +464,9 @@ export async function getStoreSalesSettings(db: Database, ctx: PanelContext, opt
     if (denied) return denied;
     const [s] = await tx.select().from(storeSettings);
     const [c] = await tx.select().from(paymentConnections);
+    const [wa] = await tx.select({ id: channels.id }).from(channels).where(and(eq(channels.type, "whatsapp"), eq(channels.status, "active"))).limit(1);
+    const names = Object.values(STORE_TEMPLATES).map((t) => t.name);
+    const have = await tx.select({ name: templates.name, status: templates.status }).from(templates).where(inArray(templates.name, names));
     return {
       ok: true as const,
       settings: {
@@ -433,6 +475,9 @@ export async function getStoreSalesSettings(db: Database, ctx: PanelContext, opt
         shippingFeeCents: s?.shippingFeeCents ?? 0,
         freeShippingFromCents: s?.freeShippingFromCents ?? null,
         paymentLinkHours: s?.paymentLinkHours ?? 48,
+        paymentReminderHours: s?.paymentReminderHours ?? 3,
+        hasWhatsApp: Boolean(wa),
+        templates: names.map((name) => ({ name, status: have.find((h) => h.name === name)?.status ?? null })),
       },
     };
   });
@@ -451,12 +496,14 @@ export async function saveStoreSalesSettings(db: Database, ctx: PanelContext, ra
   if (freeRaw !== "" && freeRaw !== null && freeRaw !== undefined && free === null) details.push("«Envío gratis desde» no es un monto válido.");
   const hours = Number(b.paymentLinkHours ?? 48);
   if (!Number.isInteger(hours) || hours < 1 || hours > 720) details.push("La liga debe valer entre 1 y 720 horas.");
+  const reminder = Number(b.paymentReminderHours ?? 3);
+  if (!Number.isInteger(reminder) || reminder < 0 || reminder > 72) details.push("El recordatorio de pago debe ser de 0 a 72 horas.");
   if (details.length) return { ok: false, error: "invalid", details };
 
   return withTenant(db, scope(ctx), async (tx) => {
     const denied = await storeGate(tx, ctx, "configure");
     if (denied) return denied;
-    const values = { shippingFeeCents: fee!, freeShippingFromCents: free, paymentLinkHours: hours, updatedAt: new Date() };
+    const values = { shippingFeeCents: fee!, freeShippingFromCents: free, paymentLinkHours: hours, paymentReminderHours: reminder, updatedAt: new Date() };
     await tx.insert(storeSettings).values({ tenantId: ctx.tenantId, ...values }).onConflictDoUpdate({ target: storeSettings.tenantId, set: values });
     await tx.insert(auditLog).values({ tenantId: ctx.tenantId, userId: ctx.userId, action: "store.settings", entity: "store_settings", diff: values as never });
     return { ok: true as const };
@@ -547,6 +594,33 @@ export async function listStoreOrders(
 
 /** Acciones del equipo sobre un pedido: marcarlo pagado (transferencia, efectivo...) o cancelarlo (solo si no se ha pagado). */
 /**
+ * Recordatorio de pago (worker): a un pedido con liga sin pagar pasadas las horas del negocio se le recuerda UNA vez, con su liga.
+ * Devuelve el mensaje a encolar, o por que no se mando. Respeta a quien pidio no recibir mensajes.
+ */
+export async function remindStoreOrderPayment(
+  db: Database,
+  tenantId: string,
+  orderId: string,
+  now = new Date(),
+): Promise<{ status: "sent"; messageId: string | null } | { status: "skipped"; reason: "not_pending" | "opted_out" }> {
+  return withTenant(db, { tenantId }, async (tx) => {
+    // Reclamo atomico: con mas de un worker no se manda dos veces.
+    const [order] = await tx
+      .update(storeOrders)
+      .set({ paymentRemindedAt: now })
+      .where(and(eq(storeOrders.id, orderId), eq(storeOrders.status, "awaiting_payment"), isNull(storeOrders.paymentRemindedAt), isNotNull(storeOrders.paymentUrl)))
+      .returning();
+    if (!order) return { status: "skipped" as const, reason: "not_pending" as const };
+    const [contact] = await tx.select({ optedOutAt: contacts.optedOutAt }).from(contacts).where(eq(contacts.id, order.contactId));
+    if (contact?.optedOutAt) return { status: "skipped" as const, reason: "opted_out" as const };
+    const text = `Hola 👋 tu pedido #${order.number} por ${moneyLabel(order.totalCents)} sigue esperando tu pago. Aquí está tu liga para terminarlo: ${order.paymentUrl}`;
+    const messageId = await queueStoreNotice(tx, tenantId, order, "payment_pending", text, now);
+    await tx.insert(auditLog).values({ tenantId, action: "store_order.payment_reminded", entity: "store_order", entityId: order.id, diff: { number: order.number } as never });
+    return { status: "sent" as const, messageId };
+  });
+}
+
+/**
  * Revisor del worker: para un pedido que sigue esperando pago, pregunta a Mercado Pago y lo actualiza (igual que el aviso).
  * Devuelve el mensaje al cliente que hay que encolar (pago aprobado, rechazado o vencido), si lo hubo.
  */
@@ -617,13 +691,13 @@ export async function updateStoreOrder(
       const lines = [`¡Tu pedido #${order.number} va en camino! 🚚`];
       if (carrier || trackingNumber) lines.push(`${carrier ? `Paquetería: ${carrier}. ` : ""}${trackingNumber ? `Guía: ${trackingNumber}.` : ""}`.trim());
       if (trackingUrl) lines.push(`Puedes rastrearlo aquí: ${trackingUrl}`);
-      return { ok: true as const, messageId: await queueCustomerMessage(tx, ctx.tenantId, order, lines.join("\n")) };
+      return { ok: true as const, messageId: await queueStoreNotice(tx, ctx.tenantId, order, "shipped", lines.join("\n"), now, { carrier, trackingNumber, trackingUrl }) };
     }
     if (action === "mark_delivered") {
       if (order.status !== "paid" && order.status !== "shipped") return fail("wrong_status" as const);
       await tx.update(storeOrders).set({ status: "delivered", shippedAt: order.shippedAt ?? now, deliveredAt: now, updatedAt: now }).where(eq(storeOrders.id, orderId));
       await tx.insert(auditLog).values({ tenantId: ctx.tenantId, userId: ctx.userId, action: "store_order.delivered", entity: "store_order", entityId: orderId, diff: { number: order.number } as never });
-      return { ok: true as const, messageId: await queueCustomerMessage(tx, ctx.tenantId, order, `Tu pedido #${order.number} ya fue entregado ✅ ¡Gracias por tu compra! Si algo no quedó bien, escríbenos por aquí.`) };
+      return { ok: true as const, messageId: await queueStoreNotice(tx, ctx.tenantId, order, "delivered", `Tu pedido #${order.number} ya fue entregado ✅ ¡Gracias por tu compra! Si algo no quedó bien, escríbenos por aquí.`, now) };
     }
     if (action === "mark_paid") {
       if (order.status !== "awaiting_payment" && order.status !== "cancelled") return fail("already_paid" as const);

@@ -3,6 +3,7 @@ import {
   REMINDER_TEMPLATES,
   REVIEW_REQUEST_TEMPLATE,
   STAFF_ALERT_TEMPLATE,
+  STORE_TEMPLATES,
   WhatsAppApiError,
   type RemoteTemplate,
   type TemplateDefinition,
@@ -236,6 +237,7 @@ export async function createReminderTemplates(
 }
 
 /** Crea (si faltan) las plantillas de una funcion: "avisos" (aviso al equipo) o "resenas" (solicitud de resena). */
-export function createFeatureTemplate(db: Database, deps: TemplateGraphDeps, ctx: PanelContext, feature: "avisos" | "resenas") {
-  return createReminderTemplates(db, deps, ctx, [feature === "avisos" ? STAFF_ALERT_TEMPLATE : REVIEW_REQUEST_TEMPLATE]);
+export function createFeatureTemplate(db: Database, deps: TemplateGraphDeps, ctx: PanelContext, feature: "avisos" | "resenas" | "tienda") {
+  const defs = feature === "tienda" ? Object.values(STORE_TEMPLATES) : [feature === "avisos" ? STAFF_ALERT_TEMPLATE : REVIEW_REQUEST_TEMPLATE];
+  return createReminderTemplates(db, deps, ctx, defs);
 }

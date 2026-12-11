@@ -1,9 +1,10 @@
-import { messages, paymentConnections, storeOrderItems, storeOrders, storeProducts, storeOrdersToCheck, storeVariants, tenants, withTenant } from "@empleado/db";
+import { decodeTemplateMessage, STORE_TEMPLATES } from "@empleado/channels";
+import { contacts, conversations, messages, paymentConnections, storeSettings, templates, storeOrderItems, storeOrders, storeProducts, storeOrdersToCheck, storeOrdersToRemind, storeVariants, tenants, withTenant } from "@empleado/db";
 import { encryptSecret } from "@empleado/shared";
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildMercadoPagoAuthUrl, checkStoreOrderPayment, createStorePaymentLinks, getStoreSalesSettings, handleStoreOrderNotice, listStoreOrders, refreshStoreOrderPayment, saveStoreSalesSettings, updateStoreOrder, type MercadoPagoAppDeps } from "../src";
+import { buildMercadoPagoAuthUrl, checkStoreOrderPayment, createStorePaymentLinks, getStoreSalesSettings, handleStoreOrderNotice, listStoreOrders, refreshStoreOrderPayment, remindStoreOrderPayment, saveStoreSalesSettings, updateStoreOrder, type MercadoPagoAppDeps } from "../src";
 import { dropWorld, makeWorld, openDbs, type Dbs, type World } from "./helpers";
 
 let dbs: Dbs;
@@ -275,5 +276,90 @@ describe("seguimiento del envío", () => {
     const c2 = await seed();
     await updateStoreOrder(dbs.app.db, c2.w.agent, c2.orderId, { action: "cancel" });
     expect(await updateStoreOrder(dbs.app.db, c2.w.agent, c2.orderId, { action: "mark_delivered" })).toMatchObject({ ok: false, error: "wrong_status" });
+  });
+});
+
+describe("avisos al cliente: texto o plantilla, y recordatorio de pago", () => {
+  const outs = (w: World) => withTenant(dbs.app.db, { tenantId: w.tenantId }, async (tx) => (await tx.select().from(messages).where(eq(messages.conversationId, w.conversationId))).filter((m) => m.direction === "out"));
+  const approve = (w: World, name: string) => dbs.owner.db.insert(templates).values({ tenantId: w.tenantId, channelId: w.channelId, name, language: "es_MX", category: "utility", components: {}, status: "approved" });
+  const setWindow = (w: World, lastInboundAt: Date) => dbs.owner.db.update(conversations).set({ lastInboundAt }).where(eq(conversations.id, w.conversationId));
+  const payNow = async (a: Awaited<ReturnType<typeof seed>>) => {
+    const { deps } = mpWith(paidOrder(a.orderId, { user_id: Number(a.accountId) }));
+    return handleStoreOrderNotice(dbs.app.db, deps, { accountId: a.accountId, mpOrderId: "ORD01TEST" });
+  };
+
+  it("dentro de la ventana de 24 h va texto libre", async () => {
+    const a = await seed();
+    await setWindow(a.w, new Date());
+    await approve(a.w, STORE_TEMPLATES.paid.name); // aunque exista la plantilla, dentro de la ventana no hace falta
+    await payNow(a);
+    const [m] = await outs(a.w);
+    expect(m).toMatchObject({ type: "text" });
+    expect(m!.body).toMatch(/Recibimos tu pago|Recibimos/i);
+  });
+
+  it("fuera de la ventana usa la plantilla aprobada, con el nombre, el pedido y el negocio", async () => {
+    const a = await seed();
+    await setWindow(a.w, new Date(Date.now() - 3 * 86_400_000));
+    await approve(a.w, STORE_TEMPLATES.paid.name);
+    await payNow(a);
+    const [m] = await outs(a.w);
+    expect(m).toMatchObject({ type: "template" });
+    const t = decodeTemplateMessage(m!.body);
+    expect(t).toMatchObject({ name: "pedido_pagado", language: "es_MX" });
+    expect(t!.params[1]).toBe("1");
+    expect(t!.text).toMatch(/pedido #1/);
+  });
+
+  it("fuera de la ventana y sin plantilla aprobada queda el texto (el envío lo marcará como fuera de ventana)", async () => {
+    const a = await seed();
+    await setWindow(a.w, new Date(Date.now() - 3 * 86_400_000));
+    await payNow(a);
+    expect((await outs(a.w))[0]).toMatchObject({ type: "text" });
+  });
+
+  it("el aviso de envío fuera de la ventana lleva paquetería, guía y rastreo en la plantilla", async () => {
+    const a = await seed();
+    await payNow(a);
+    await setWindow(a.w, new Date(Date.now() - 3 * 86_400_000));
+    await approve(a.w, STORE_TEMPLATES.shipped.name);
+    await updateStoreOrder(dbs.app.db, a.w.agent, a.orderId, { action: "mark_shipped", carrier: "Estafeta", trackingNumber: "ABC123", trackingUrl: "https://rastreo.example/ABC123" });
+    const shipped = (await outs(a.w)).find((m) => m.type === "template");
+    const t = decodeTemplateMessage(shipped!.body);
+    expect(t).toMatchObject({ name: "pedido_enviado" });
+    expect(t!.params.slice(3)).toEqual(["Estafeta", "ABC123", "https://rastreo.example/ABC123"]);
+  });
+
+  it("recuerda el pago UNA vez, pasadas las horas del negocio, con la liga", async () => {
+    const a = await seed();
+    const mine = async () => (await storeOrdersToRemind(dbs.app.db, 500)).some((j) => j.orderId === a.orderId);
+    expect(await mine()).toBe(false); // recién creado: todavía no toca
+    await dbs.owner.db.update(storeOrders).set({ createdAt: new Date(Date.now() - 4 * 3_600_000) }).where(eq(storeOrders.id, a.orderId));
+    expect(await mine()).toBe(true);
+    await setWindow(a.w, new Date());
+    expect(await remindStoreOrderPayment(dbs.app.db, a.w.tenantId, a.orderId)).toMatchObject({ status: "sent" });
+    const [m] = await outs(a.w);
+    expect(m!.body).toMatch(/sigue esperando tu pago/);
+    expect(m!.body).toContain("https://mp.example/pay");
+    expect(await mine()).toBe(false);
+    expect(await remindStoreOrderPayment(dbs.app.db, a.w.tenantId, a.orderId)).toMatchObject({ status: "skipped", reason: "not_pending" });
+    expect(await outs(a.w)).toHaveLength(1);
+  });
+
+  it("no recuerda si el negocio lo apagó (0 horas), si ya venció la liga o si el cliente pidió no recibir mensajes", async () => {
+    const off = await seed();
+    await dbs.owner.db.insert(storeSettings).values({ tenantId: off.w.tenantId, paymentReminderHours: 0 });
+    await dbs.owner.db.update(storeOrders).set({ createdAt: new Date(Date.now() - 4 * 3_600_000) }).where(eq(storeOrders.id, off.orderId));
+    const expired = await seed();
+    await dbs.owner.db.update(storeOrders).set({ createdAt: new Date(Date.now() - 4 * 3_600_000), paymentExpiresAt: new Date(Date.now() + 30 * 60_000) }).where(eq(storeOrders.id, expired.orderId));
+    const due = (await storeOrdersToRemind(dbs.app.db, 500)).map((j) => j.orderId);
+    expect(due).not.toContain(off.orderId);
+    expect(due).not.toContain(expired.orderId);
+
+    const optedOut = await seed();
+    await dbs.owner.db.update(storeOrders).set({ createdAt: new Date(Date.now() - 4 * 3_600_000) }).where(eq(storeOrders.id, optedOut.orderId));
+    await dbs.owner.db.update(contacts).set({ optedOutAt: new Date() }).where(eq(contacts.id, optedOut.w.contactId));
+    expect(await remindStoreOrderPayment(dbs.app.db, optedOut.w.tenantId, optedOut.orderId)).toMatchObject({ status: "skipped", reason: "opted_out" });
+    expect(await outs(optedOut.w)).toHaveLength(0);
   });
 });

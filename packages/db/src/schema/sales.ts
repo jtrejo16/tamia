@@ -39,6 +39,8 @@ export const storeSettings = pgTable("store_settings", {
   freeShippingFromCents: integer("free_shipping_from_cents"),
   /** Horas que vale la liga de pago. */
   paymentLinkHours: integer("payment_link_hours").notNull().default(48),
+  /** Horas despues de armar el pedido para recordarle el pago UNA vez al cliente (0 = no recordar). */
+  paymentReminderHours: integer("payment_reminder_hours").notNull().default(3),
   ...timestamps,
 });
 
@@ -91,6 +93,7 @@ export const storeOrders = pgTable(
     /** Huella del carrito: evita crear dos veces el mismo pedido si se repite la confirmacion. */
     idempotencyKey: text("idempotency_key"),
     /** Aviso al equipo de un pedido PAGADO. */
+    paymentRemindedAt: timestamp("payment_reminded_at", { withTimezone: true }),
     notifiedAt: timestamp("notified_at", { withTimezone: true }),
     notifyAttempts: integer("notify_attempts").notNull().default(0),
     ...timestamps,
