@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import type { Tx } from "./client";
 import { storeProductImages, storeProducts, storeVariants } from "./schema/store";
 
@@ -13,6 +13,8 @@ export interface CatalogVariant {
   /** Precio propio (null = el del producto). */
   priceCents: number | null;
   stock: number | null;
+  /** Piezas apartadas por pedidos que esperan pago con la liga vigente. Se descuentan de lo que se ofrece, no de las existencias. */
+  reserved?: number;
   active: boolean;
 }
 
@@ -36,8 +38,29 @@ export interface CatalogProduct {
 
 export const variantLabel = (values: readonly string[]): string => values.join(" / ");
 
+/** Un pedido sin liga de pago (el equipo cobra aparte) aparta las piezas este tiempo. */
+const HOLD_WITHOUT_LINK = "1 day";
+
+/**
+ * Piezas APARTADAS por variante: las de pedidos que esperan pago y cuya liga sigue vigente. No se guardan: al vencer la liga, cancelar
+ * o pagar el pedido, dejan de contar solas (al pagar se descuentan de las existencias). Sirve para no ofrecer lo que alguien ya va a pagar.
+ */
+export async function heldStock(tx: Tx, now: Date): Promise<Map<string, number>> {
+  const rows = (await tx.execute(sql`
+    select i.variant_id as id, sum(i.quantity)::int as qty
+    from store_order_items i join store_orders o on o.id = i.order_id
+    where o.status = 'awaiting_payment' and i.variant_id is not null
+      and coalesce(o.payment_expires_at, o.created_at + interval '${sql.raw(HOLD_WITHOUT_LINK)}') > ${now.toISOString()}::timestamptz
+    group by i.variant_id`)) as unknown as Array<{ id: string; qty: number }>;
+  return new Map(rows.map((r) => [r.id, Number(r.qty)]));
+}
+
+/** Piezas que se pueden ofrecer: existencias menos las apartadas. null = sin inventario (siempre hay). */
+export const availableStock = (v: { stock: number | null; reserved?: number }): number | null => (v.stock === null ? null : Math.max(0, v.stock - (v.reserved ?? 0)));
+
 /** Todo el catalogo del negocio (sin el contenido de las fotos). Sirve al panel y al agente. */
-export async function loadCatalog(tx: Tx): Promise<CatalogProduct[]> {
+export async function loadCatalog(tx: Tx, now: Date = new Date()): Promise<CatalogProduct[]> {
+  const held = await heldStock(tx, now);
   const products = await tx.select().from(storeProducts).orderBy(asc(storeProducts.sortOrder), asc(storeProducts.name));
   if (products.length === 0) return [];
   const variants = await tx.select().from(storeVariants).orderBy(asc(storeVariants.sortOrder), asc(storeVariants.createdAt));
@@ -55,7 +78,7 @@ export async function loadCatalog(tx: Tx): Promise<CatalogProduct[]> {
     active: p.active,
     variants: variants
       .filter((v) => v.productId === p.id)
-      .map((v) => ({ id: v.id, values: v.optionValues, label: variantLabel(v.optionValues), sku: v.sku, priceCents: v.priceCents, stock: v.stock, active: v.active })),
+      .map((v) => ({ id: v.id, values: v.optionValues, label: variantLabel(v.optionValues), sku: v.sku, priceCents: v.priceCents, stock: v.stock, reserved: held.get(v.id) ?? 0, active: v.active })),
     images: images.filter((i) => i.productId === p.id).map((i) => ({ id: i.id, variantId: i.variantId, bytes: i.bytes })),
   }));
 }

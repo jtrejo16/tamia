@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const r = await handleStoreOrderNotice(getDb(), deps, { accountId, mpOrderId });
-    if (r.status === "paid") {
+    if (r.status === "paid" || r.status === "updated") {
       if (r.messageId) await getEnqueue().outbound({ tenantId: r.tenantId, messageId: r.messageId }).catch(() => {});
       notifyChange();
     }

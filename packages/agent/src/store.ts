@@ -1,4 +1,4 @@
-import { loadCatalog, storeProductImages, withTenant, type CatalogProduct } from "@empleado/db";
+import { availableStock, loadCatalog, storeProductImages, withTenant, type CatalogProduct } from "@empleado/db";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { ADDRESS_TOOLS } from "./addresses";
@@ -25,13 +25,14 @@ const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 function describeProduct(p: CatalogProduct) {
   const variants = p.variants.filter((v) => v.active);
   const forSale = variants.map((v) => {
-    const available = v.stock === null || v.stock > 0;
+    const left = availableStock(v); // existencias menos lo apartado por pedidos que esperan pago
+    const available = left === null || left > 0;
     return {
       variante_id: v.id,
       ...(v.label ? { opciones: v.label } : {}),
       precio: money(v.priceCents ?? p.priceCents),
       disponible: available,
-      ...(v.stock !== null && v.stock > 0 && v.stock <= LOW_STOCK ? { quedan: v.stock } : {}),
+      ...(left !== null && left > 0 && left <= LOW_STOCK ? { quedan: left } : {}),
     };
   });
   const prices = variants.map((v) => v.priceCents ?? p.priceCents);
@@ -95,7 +96,7 @@ const buscarProductos = defineModuleTool({
     busqueda: z.string().trim().max(120).optional().describe("Lo que busca el cliente, por ejemplo 'playera negra', 'tenis', 'talla M'. Vacío = catálogo completo o resumen."),
   }),
   async execute(args, ctx) {
-    const catalog = await withTenant(ctx.db, { tenantId: ctx.tenantId }, (tx) => loadCatalog(tx));
+    const catalog = await withTenant(ctx.db, { tenantId: ctx.tenantId }, (tx) => loadCatalog(tx, ctx.now));
     return consultCatalog(catalog, args.busqueda);
   },
 });

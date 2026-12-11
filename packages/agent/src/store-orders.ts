@@ -1,6 +1,6 @@
-import { channels, contactAddresses, conversations, loadCatalog, paymentConnections, storeOrderItems, storeOrders, storeSettings, withTenant, type Tx } from "@empleado/db";
+import { availableStock, channels, contactAddresses, conversations, heldStock, loadCatalog, paymentConnections, storeOrderItems, storeOrders, storeSettings, storeVariants, withTenant, type Tx } from "@empleado/db";
 import { createHash } from "node:crypto";
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { formatAddress } from "./addresses";
 import { formatLocal, formatMoney } from "./format";
@@ -77,6 +77,13 @@ async function onlinePayments(tx: Tx, ctx: TurnContext): Promise<boolean> {
   return c?.status === "active";
 }
 
+/** Respuesta cuando ya no alcanzan las piezas (agotado, o quedan menos de las que pide). */
+function stockShortage(label: string, left: number): ToolResult {
+  return left <= 0
+    ? { error: "agotado", producto: label, instruccion: `«${label}» está agotado (o ya lo apartó otro cliente que está por pagar). Díselo y ofrece otra variante o producto que sí haya.` }
+    : { error: "sin_existencias_suficientes", producto: label, disponibles: left, instruccion: `Solo quedan ${left} de «${label}». Pregúntale si quiere esa cantidad.` };
+}
+
 const crearPedidoTienda = defineModuleTool({
   name: "crear_pedido_tienda",
   description:
@@ -89,7 +96,7 @@ const crearPedidoTienda = defineModuleTool({
   }),
   async execute(args, ctx): Promise<ToolResult> {
     const loaded = await withTenant(ctx.db, { tenantId: ctx.tenantId }, async (tx) => ({
-      catalog: await loadCatalog(tx),
+      catalog: await loadCatalog(tx, ctx.now),
       settings: await loadSettings(tx),
       online: await onlinePayments(tx, ctx),
       address: (
@@ -110,17 +117,24 @@ const crearPedidoTienda = defineModuleTool({
     // Juntar cantidades de la misma variante y validar contra el catalogo real.
     const qty = new Map<string, number>();
     for (const a of args.articulos) qty.set(a.variante_id, (qty.get(a.variante_id) ?? 0) + a.cantidad);
+    const notes = args.notas?.trim() || null;
+    const stable = {
+      articulos: [...qty].map(([variante_id, cantidad]) => ({ variante_id, cantidad })).sort((a, b) => a.variante_id.localeCompare(b.variante_id)),
+      notas: notes ?? "",
+    };
+    const key = createHash("sha256").update(JSON.stringify([stable, loaded.address.id])).digest("hex").slice(0, 32);
+    // Si este mismo pedido ya existe (confirmacion repetida), sus piezas ya estan apartadas: no se vuelven a contar contra el cliente.
+    const already = await withTenant(ctx.db, { tenantId: ctx.tenantId }, async (tx) =>
+      (await tx.select({ id: storeOrders.id }).from(storeOrders).where(and(eq(storeOrders.contactId, ctx.contactId), eq(storeOrders.idempotencyKey, key), eq(storeOrders.status, "awaiting_payment"), gte(storeOrders.createdAt, new Date(ctx.now.getTime() - 30 * 60_000)))).limit(1))[0] ?? null,
+    );
     const lines: Array<{ productId: string; variantId: string; name: string; label: string; sku: string | null; unitPriceCents: number; quantity: number }> = [];
     for (const [variantId, quantity] of qty) {
       const product = loaded.catalog.find((p) => p.active && p.variants.some((v) => v.id === variantId));
       const variant = product?.variants.find((v) => v.id === variantId && v.active);
       if (!product || !variant) return { error: "producto_no_encontrado", variante_id: variantId, instruccion: "Esa variante no está en el catálogo. Búscala otra vez con buscar_productos." };
       const label = [product.name, variant.label].filter(Boolean).join(" · ");
-      if (variant.stock !== null && variant.stock < quantity) {
-        return variant.stock <= 0
-          ? { error: "agotado", producto: label, instruccion: `«${label}» está agotado. Díselo y ofrece otra variante o producto que sí haya.` }
-          : { error: "sin_existencias_suficientes", producto: label, disponibles: variant.stock, instruccion: `Solo quedan ${variant.stock} de «${label}». Pregúntale si quiere esa cantidad.` };
-      }
+      const left = availableStock(variant); // existencias menos lo apartado por pedidos que esperan pago
+      if (!already && left !== null && left < quantity) return stockShortage(label, left);
       lines.push({ productId: product.id, variantId, name: product.name, label: variant.label, sku: variant.sku, unitPriceCents: variant.priceCents ?? product.priceCents, quantity });
     }
 
@@ -128,7 +142,6 @@ const crearPedidoTienda = defineModuleTool({
     const shippingCents = shippingFor(loaded.settings, subtotalCents);
     const totalCents = subtotalCents + shippingCents;
     const address = formatAddress(loaded.address);
-    const notes = args.notas?.trim() || null;
     const detail = lines.map((l) => `${l.quantity} × ${[l.name, l.label].filter(Boolean).join(" (")}${l.label ? ")" : ""} ${money(l.unitPriceCents * l.quantity)}`).join("; ");
     const summary =
       `Pedido: ${detail}. Subtotal ${money(subtotalCents)}, envío ${shippingCents > 0 ? money(shippingCents) : "gratis"}. Total ${money(totalCents)}. ` +
@@ -136,15 +149,10 @@ const crearPedidoTienda = defineModuleTool({
       (notes ? ` Nota: ${notes}.` : "") +
       (loaded.online ? " Te mando la liga de pago de Mercado Pago al confirmar." : " El equipo te confirma cómo pagar.");
 
-    const stable = {
-      articulos: [...qty].map(([variante_id, cantidad]) => ({ variante_id, cantidad })).sort((a, b) => a.variante_id.localeCompare(b.variante_id)),
-      notas: notes ?? "",
-    };
     const gate = confirmationGate(ctx, "crear_pedido_tienda", stable, args.confirmado, summary);
     if (gate) return gate;
     if (ctx.mode === "dry") return proposeAction(ctx, { tool: "crear_pedido_tienda", args: stable, summary });
 
-    const key = createHash("sha256").update(JSON.stringify([stable, loaded.address.id])).digest("hex").slice(0, 32);
     const created = await withTenant(ctx.db, { tenantId: ctx.tenantId }, async (tx) => {
       // Confirmacion repetida: se devuelve el mismo pedido en vez de duplicarlo.
       const [dup] = await tx
@@ -154,6 +162,13 @@ const crearPedidoTienda = defineModuleTool({
       if (dup) return { order: dup, items: await tx.select().from(storeOrderItems).where(eq(storeOrderItems.orderId, dup.id)), duplicate: true };
 
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`store:${ctx.tenantId}`}, 0))`); // un numero a la vez
+      // Con el candado tomado se vuelve a revisar lo disponible: otro cliente pudo apartar la pieza mientras este confirmaba.
+      const held = await heldStock(tx, ctx.now);
+      const stocks = await tx.select({ id: storeVariants.id, stock: storeVariants.stock }).from(storeVariants).where(inArray(storeVariants.id, lines.map((l) => l.variantId)));
+      for (const l of lines) {
+        const left = availableStock({ stock: stocks.find((s) => s.id === l.variantId)?.stock ?? null, reserved: held.get(l.variantId) ?? 0 });
+        if (left !== null && left < l.quantity) return { shortage: stockShortage([l.name, l.label].filter(Boolean).join(" · "), left) };
+      }
       const [last] = await tx.select({ n: sql<number>`coalesce(max(${storeOrders.number}), 0)` }).from(storeOrders);
       const [order] = await tx
         .insert(storeOrders)
@@ -186,6 +201,7 @@ const crearPedidoTienda = defineModuleTool({
       await tx.update(contactAddresses).set({ lastUsedAt: ctx.now }).where(eq(contactAddresses.id, loaded.address!.id));
       return { order: order!, items, duplicate: false };
     });
+    if ("shortage" in created) return created.shortage as ToolResult;
     finishMutation(ctx);
 
     const { order } = created;

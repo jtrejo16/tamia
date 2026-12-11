@@ -19,7 +19,7 @@ import { createInboundProcessor } from "./processors/inbound";
 import { createOutboundProcessor, type Sender } from "./processors/outbound";
 import { createNotificationScanner } from "./processors/notifications";
 import { createOrderScanner } from "./processors/orders";
-import { createStoreOrderScanner } from "./processors/store-orders";
+import { createStoreOrderScanner, createStorePaymentChecker } from "./processors/store-orders";
 import { createReminderScanner } from "./processors/reminders";
 import { createReviewScanner } from "./processors/reviews";
 import { createStatusProcessor } from "./processors/status";
@@ -211,6 +211,8 @@ export function startSystem(config: WorkerConfig, system: WorkerSystem): () => v
   const scanReviews = createReviewScanner({ db: db.db, enqueueOutbound: enqueue.outbound, log });
   const scanOrders = createOrderScanner({ db: db.db, email, baseUrl: process.env.PUBLIC_BASE_URL?.trim() || null, log });
   const scanStoreOrders = createStoreOrderScanner({ db: db.db, email, baseUrl: process.env.PUBLIC_BASE_URL?.trim() || null, log });
+  const checkStorePayments = mpStore ? createStorePaymentChecker({ db: db.db, mp: mpStore, enqueueOutbound: enqueue.outbound, log }) : null;
+  let extrasTick = 0;
   let scanningExtras = false;
   const extras = setInterval(() => {
     if (scanningExtras) return;
@@ -219,6 +221,15 @@ export function startSystem(config: WorkerConfig, system: WorkerSystem): () => v
       scanNotifications().then((r) => r.sent + r.errors > 0 && log("notifications.scan", r)),
       scanOrders().then((r) => r.sent + r.errors > 0 && log("orders.scan", r)),
       scanStoreOrders().then((r) => r.sent + r.errors > 0 && log("store_orders.scan", r)),
+      // Cada 3 minutos: pregunta a Mercado Pago por los pagos que siguen pendientes (por si el aviso no llego).
+      (checkStorePayments && extrasTick++ % 3 === 0
+        ? checkStorePayments().then((r) => {
+            if (r.changed + r.errors > 0) {
+              log("store_orders.payment_check", r);
+              notify();
+            }
+          })
+        : Promise.resolve()),
       scanReviews().then((r) => {
         if (r.sent + r.errors > 0) {
           log("reviews.scan", r);

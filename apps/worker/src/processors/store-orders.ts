@@ -1,5 +1,5 @@
-import { auditLog, notificationSettings, storeOrderItems, storeOrders, storeOrdersToNotify, tenants, withTenant, type Database } from "@empleado/db";
-import { sendEmail, type EmailDeps } from "@empleado/inbox";
+import { auditLog, notificationSettings, storeOrderItems, storeOrders, storeOrdersToCheck, storeOrdersToNotify, tenants, withTenant, type Database } from "@empleado/db";
+import { checkStoreOrderPayment, sendEmail, type EmailDeps, type MercadoPagoAppDeps } from "@empleado/inbox";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { Logger } from "../config";
 
@@ -91,6 +91,40 @@ export function createStoreOrderScanner(deps: StoreOrderNotifyDeps) {
       } catch (error) {
         out.errors++;
         deps.log?.("store_orders.scan_error", { ...job, error: error instanceof Error ? error.message : String(error) });
+      }
+    }
+    return out;
+  };
+}
+
+export interface StorePaymentCheckDeps {
+  db: Database;
+  mp: MercadoPagoAppDeps;
+  /** Encola el mensaje al cliente (pago acreditado, rechazado o vencido). */
+  enqueueOutbound: (job: { tenantId: string; messageId: string }) => Promise<unknown>;
+  now?: () => Date;
+  log?: Logger;
+}
+
+/**
+ * Revisa los pedidos que siguen esperando pago preguntando a Mercado Pago, por si el aviso (webhook) no llego. Si se acredito, lo
+ * marca pagado; si lo rechazaron o vencio, le avisa al cliente una sola vez. Lo llama el worker cada pocos minutos.
+ */
+export function createStorePaymentChecker(deps: StorePaymentCheckDeps) {
+  return async (): Promise<{ changed: number; errors: number }> => {
+    const due = await storeOrdersToCheck(deps.db, 50);
+    const out = { changed: 0, errors: 0 };
+    for (const job of due) {
+      try {
+        const r = await checkStoreOrderPayment(deps.db, deps.mp, job.tenantId, job.orderId, deps.now?.());
+        if (r && (r.status === "paid" || (r.status === "updated" && r.messageId))) {
+          out.changed++;
+          const messageId = r.messageId;
+          if (messageId) await deps.enqueueOutbound({ tenantId: job.tenantId, messageId }).catch(() => {});
+        }
+      } catch (error) {
+        out.errors++;
+        deps.log?.("store_orders.check_error", { ...job, error: error instanceof Error ? error.message : String(error) });
       }
     }
     return out;

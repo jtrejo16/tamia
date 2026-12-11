@@ -117,6 +117,37 @@ describe("crear_pedido_tienda", () => {
     expect(await orders(s.w)).toHaveLength(0);
   });
 
+  it("aparta las piezas mientras la liga está vigente: no se ofrecen a otros, y se liberan al vencer o cancelar", async () => {
+    const s = await seed();
+    const pay = new FakePayments();
+    expect((await order(s, { articulos: [{ variante_id: s.negroM, cantidad: 2 }] }, pay)).result).toMatchObject({ pedido: "#1" });
+
+    // Había 3 y hay 2 apartadas: al catálogo le quedan 1.
+    const search = await call("buscar_productos", { busqueda: "playera" }, await ctxOf(s.w, pay));
+    expect(JSON.stringify(search)).toMatch(/"quedan":1/);
+    // Otro pedido por 2 ya no alcanza (aunque en el sistema siga habiendo 3).
+    expect((await order(s, { articulos: [{ variante_id: s.negroM, cantidad: 3 }] }, pay)).result).toMatchObject({ error: "sin_existencias_suficientes", disponibles: 1 });
+    expect((await order(s, { articulos: [{ variante_id: s.negroM, cantidad: 1 }] }, pay)).result).toMatchObject({ pedido: "#2" });
+    expect((await order(s, { articulos: [{ variante_id: s.negroM, cantidad: 1, }], notas: "otro" }, pay)).result).toMatchObject({ error: "agotado" });
+
+    // La liga del primer pedido vence: sus piezas vuelven a estar disponibles.
+    await dbs.owner.db.update(storeOrders).set({ paymentExpiresAt: new Date(NOW.getTime() - 60_000) }).where(eq(storeOrders.number, 1));
+    expect((await order(s, { articulos: [{ variante_id: s.negroM, cantidad: 2 }], notas: "ya hay" }, pay)).result).toMatchObject({ pedido: "#3" });
+    // Cancelar libera igual.
+    await dbs.owner.db.update(storeOrders).set({ status: "cancelled" }).where(eq(storeOrders.number, 3));
+    expect((await order(s, { articulos: [{ variante_id: s.negroM, cantidad: 2 }], notas: "otra vez" }, pay)).result).toMatchObject({ pedido: "#4" });
+  });
+
+  it("la confirmación repetida del mismo cliente no choca con sus propias piezas apartadas", async () => {
+    const s = await seed();
+    const pay = new FakePayments();
+    const first = await order(s, { articulos: [{ variante_id: s.negroM, cantidad: 3 }] }, pay);
+    expect(first.result).toMatchObject({ pedido: "#1" });
+    const again = await order(s, { articulos: [{ variante_id: s.negroM, cantidad: 3 }] }, pay);
+    expect(again.result).toMatchObject({ pedido: "#1", liga_de_pago: "https://mp.example/pay/1" });
+    expect(await orders(s.w)).toHaveLength(1);
+  });
+
   it("sin dirección pide resolverla primero", async () => {
     const s = await seed({ address: false });
     expect((await order(s, { articulos: [{ variante_id: s.negroM, cantidad: 1 }] })).result).toMatchObject({ error: "sin_direccion" });

@@ -128,6 +128,12 @@ export async function storeOrdersToNotify(db: Database, limit = 50): Promise<Arr
   return rows.map((r) => ({ tenantId: r.tenant_id, orderId: r.order_id }));
 }
 
+/** Pedidos de la tienda que esperan pago con una orden de Mercado Pago (ultimos 3 dias): el worker revisa como van. Solo ids. */
+export async function storeOrdersToCheck(db: Database, limit = 50): Promise<Array<{ tenantId: string; orderId: string }>> {
+  const rows = await db.execute<{ tenant_id: string; order_id: string }>(sql`select * from store_orders_to_check(${limit})`);
+  return rows.map((r) => ({ tenantId: r.tenant_id, orderId: r.order_id }));
+}
+
 /** Negocio dueno de una cuenta de cobro conectada (para los avisos de pago, que traen la cuenta y no el negocio). */
 export async function paymentConnectionTenant(db: Database, provider: string, accountId: string): Promise<string | null> {
   const rows = await db.execute<{ id: string | null }>(sql`select payment_connection_tenant(${provider}, ${accountId}) as id`);

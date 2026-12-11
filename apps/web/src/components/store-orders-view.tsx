@@ -51,6 +51,25 @@ export function StoreOrdersView() {
   const allowed = canAct(panel.role);
   const orders = res.data?.orders;
 
+  const [notice, setNotice] = useState<string | null>(null);
+
+  /** Consulta a Mercado Pago como va el pago (por si el aviso no llego). Si lo rechazaron o venció, se le avisa al cliente. */
+  async function checkPayment(o: Order) {
+    setBusy(o.id);
+    setError(null);
+    setNotice(null);
+    const r = await api<{ ok: true; outcome: string }>(`/api/store/orders/${o.id}`, { method: "POST", body: { action: "check_payment" } });
+    if (!r.ok) setError(r.message);
+    else if (r.outcome === "paid") setNotice(`El pedido #${o.number} ya está pagado ✓ Se le avisó al cliente.`);
+    else if (r.outcome === "unchanged") setNotice(`Sin cambios en el pedido #${o.number}.`);
+    else {
+      const status = PAYMENT_STATUS[r.outcome];
+      setNotice(`Mercado Pago dice del pedido #${o.number}: ${status ?? r.outcome}.${["failed", "canceled", "expired"].includes(r.outcome) ? " Se le avisó al cliente y puede pedir una liga nueva." : ""}`);
+    }
+    await res.reload();
+    setBusy(null);
+  }
+
   async function act(o: Order, action: "mark_paid" | "cancel") {
     const ask =
       action === "mark_paid"
@@ -91,6 +110,7 @@ export function StoreOrdersView() {
         </div>
 
         {error && <Alert>{error}</Alert>}
+        {notice && <Alert tone="green">{notice}</Alert>}
         {res.error && !orders && <Alert>{res.error.message}</Alert>}
 
         {!orders ? (
@@ -167,6 +187,7 @@ export function StoreOrdersView() {
                     )}
                     {allowed && (
                       <>
+                        {o.paymentUrl && o.paymentProvider === "mercadopago" && <Button variant="secondary" className="px-3 py-1.5 text-xs" loading={busy === o.id} onClick={() => checkPayment(o)}>Revisar pago</Button>}
                         <Button className="px-3 py-1.5 text-xs" loading={busy === o.id} onClick={() => act(o, "mark_paid")}>Marcar como pagado</Button>
                         <Button variant="ghost" className="px-3 py-1.5 text-xs text-rose-700" disabled={busy === o.id} onClick={() => act(o, "cancel")}>Cancelar</Button>
                       </>
