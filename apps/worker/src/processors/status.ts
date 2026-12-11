@@ -6,7 +6,15 @@ import type { Logger } from "../config";
 export interface StatusDeps {
   db: Database;
   log?: Logger;
+  now?: () => Date;
 }
+
+/**
+ * Un aviso de un mensaje nuestro llega a los pocos segundos del envio. Si el aviso es mas viejo que esto
+ * y no tenemos el mensaje, nunca lo vamos a tener (enviado desde el celular antes de conectar, historial
+ * de la coexistencia...): se ignora en vez de reintentar.
+ */
+export const STATUS_GRACE_SECONDS = 120;
 
 export class MessageNotFoundYet extends Error {
   constructor(wamid: string) {
@@ -18,7 +26,7 @@ export class MessageNotFoundYet extends Error {
 // El estado solo avanza: un "delivered" tardio nunca pisa un "read".
 const RANK: Record<string, number> = { queued: 0, sent: 1, delivered: 2, read: 3 };
 
-export type StatusResult = { status: "updated" | "unchanged"; to?: string };
+export type StatusResult = { status: "updated" | "unchanged" | "ignored"; to?: string };
 
 export function createStatusProcessor(deps: StatusDeps) {
   return async (job: StatusJobData): Promise<StatusResult> => {
@@ -30,8 +38,15 @@ export function createStatusProcessor(deps: StatusDeps) {
         .from(messages)
         .where(and(eq(messages.channelId, channelId), eq(messages.externalId, status.id)));
 
-      // Meta puede avisar "delivered" antes de que guardemos el wamid del envio: se reintenta.
-      if (!message) throw new MessageNotFoundYet(status.id);
+      if (!message) {
+        const ageSeconds = ((deps.now?.() ?? new Date()).getTime() / 1000) - status.timestamp;
+        if (ageSeconds > STATUS_GRACE_SECONDS) {
+          deps.log?.("status.unknown_message", { tenantId, status: status.status });
+          return { status: "ignored" as const };
+        }
+        // Meta puede avisar "delivered" antes de que guardemos el wamid del envio: se reintenta.
+        throw new MessageNotFoundYet(status.id);
+      }
 
       if (status.status === "failed") {
         if (message.status === "read") return { status: "unchanged" as const };

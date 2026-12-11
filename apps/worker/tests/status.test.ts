@@ -2,7 +2,7 @@ import type { StatusEvent } from "@empleado/channels";
 import { messages } from "@empleado/db";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MessageNotFoundYet, createStatusProcessor } from "../src/processors/status";
+import { MessageNotFoundYet, STATUS_GRACE_SECONDS, createStatusProcessor } from "../src/processors/status";
 import { dropWorld, makeWorld, openDbs, queueMessage, type Dbs, type World } from "./helpers";
 
 let dbs: Dbs;
@@ -76,7 +76,13 @@ describe("avisos de entrega", () => {
   });
 
   it("si el mensaje aun no esta guardado, lanza para reintentar (el aviso puede llegar antes)", async () => {
-    await expect(process()(status("wamid.AUN-NO-EXISTE", "delivered"))).rejects.toBeInstanceOf(MessageNotFoundYet);
+    const recent = Math.floor(Date.now() / 1000) - 5;
+    await expect(process()(status("wamid.AUN-NO-EXISTE", "delivered", { timestamp: recent }))).rejects.toBeInstanceOf(MessageNotFoundYet);
+  });
+
+  it("un aviso viejo de un mensaje que no tenemos (enviado desde el celular, historial) se ignora sin reintentar", async () => {
+    const old = Math.floor(Date.now() / 1000) - STATUS_GRACE_SECONDS - 60;
+    expect(await process()(status("wamid.DEL-CELULAR", "read", { timestamp: old }))).toEqual({ status: "ignored" });
   });
 
   it("no mezcla negocios: un aviso del canal de otro negocio no toca este mensaje", async () => {
@@ -87,7 +93,7 @@ describe("avisos de entrega", () => {
         createStatusProcessor({ db: dbs.app.db })({
           tenantId: other.tenantId,
           channelId: other.channelId,
-          status: { id: "wamid.S5", status: "read", timestamp: 1 },
+          status: { id: "wamid.S5", status: "read", timestamp: Math.floor(Date.now() / 1000) },
         }),
       ).rejects.toBeInstanceOf(MessageNotFoundYet);
       expect((await statusOf(id)).status).toBe("sent");
