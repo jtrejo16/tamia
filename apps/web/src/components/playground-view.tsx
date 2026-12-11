@@ -161,6 +161,7 @@ function TurnDetails({ turn }: { turn: Turn }) {
   if (turn.failure) flags.push({ tone: "rose", text: `Fallo: ${turn.failure}` });
   if (turn.attachments.some((a) => a.type === "location")) flags.push({ tone: "sky", text: "Enviaría la ubicación del negocio" });
   const photos = turn.attachments.flatMap((a) => (a.type === "image" ? [a] : []));
+  const locationAsk = turn.attachments.find((a) => a.type === "interactive" && a.kind === "location_request");
 
   return (
     <div className="mt-1.5 space-y-1.5 px-1">
@@ -178,6 +179,15 @@ function TurnDetails({ turn }: { turn: Turn }) {
               {p.caption && <figcaption className="truncate px-1.5 py-1 text-[11px] text-slate-600">{p.caption}</figcaption>}
             </figure>
           ))}
+        </div>
+      )}
+      {locationAsk && locationAsk.type === "interactive" && (
+        <div className="w-64 max-w-full overflow-hidden rounded-xl bg-white text-sm shadow-sm ring-1 ring-slate-200">
+          <p className="px-3 py-2 text-slate-800">{locationAsk.text}</p>
+          <div className="flex items-center justify-center gap-1.5 border-t border-slate-100 py-2 font-medium text-teal-700">
+            <span aria-hidden>📍</span> Enviar ubicación
+          </div>
+          <p className="bg-slate-50 px-3 py-1.5 text-[11px] text-slate-500">En WhatsApp abre el mapa para que el cliente marque su punto.</p>
         </div>
       )}
       {turn.proposedActions.length > 0 && (

@@ -1,3 +1,4 @@
+import { createGeocoder } from "@empleado/agent";
 import { SocialClient, WhatsAppClient } from "@empleado/channels";
 import { createDb, tenants, withTenant, type DbHandle } from "@empleado/db";
 import { eq } from "drizzle-orm";
@@ -110,6 +111,7 @@ export function startSystem(config: WorkerConfig, system: WorkerSystem): () => v
   const inbound = createInboundProcessor({
     db: db.db,
     llm,
+    geocoder: createGeocoder({ googleApiKey: config.googleMapsApiKey }),
     enqueueOutbound: enqueue.outbound,
     lock,
     limiter,

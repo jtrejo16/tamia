@@ -1,6 +1,7 @@
 import { loadCatalog, storeProductImages, withTenant, type CatalogProduct } from "@empleado/db";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
+import { ADDRESS_TOOLS } from "./addresses";
 import { formatMoney } from "./format";
 import { defineModuleTool, registerModulePrompt, registerModuleTools } from "./modules";
 import type { ToolResult } from "./types";
@@ -126,11 +127,12 @@ const enviarFoto = defineModuleTool({
   },
 });
 
-registerModuleTools("tienda", [buscarProductos, enviarFoto]);
+registerModuleTools("tienda", [buscarProductos, enviarFoto, ...ADDRESS_TOOLS]);
 
 registerModulePrompt("tienda", {
   tasks: [
     "- Responder dudas de productos, precios, tallas, colores y existencias usando buscar_productos, y mandar fotos con enviar_foto_producto.",
+    "- Tomar y guardar la dirección de entrega del cliente (también desde la ubicación que mande por WhatsApp).",
   ],
   truthRules: [
     "Productos, precios, variantes (tallas, colores) y existencias salen SOLO de buscar_productos. Si un producto o una variante no aparece, no lo venden: no lo ofrezcas. Si está agotado (disponible: false), dilo y ofrece otra variante o producto que sí haya.",
@@ -141,6 +143,15 @@ registerModulePrompt("tienda", {
 2. Si pregunta qué venden, resume las categorías y pregunta qué busca; no pegues listas enormes.
 3. Cuando pida ver un producto, o una foto ayude a decidir, usa enviar_foto_producto (con variante_id si pidió un color o talla concretos). No describas una foto que no mandaste.
 4. Di los precios en pesos y menciona las opciones que tiene el producto (por ejemplo tallas y colores disponibles).
-5. Si quiere comprar, toma nota del producto, la variante y la cantidad, y usa escalar_a_humano (tipo otro) con ese resumen para que una persona del equipo cierre la venta y el pago.`,
-  escalation: "COMPRAS: por ahora el cobro y el envío los cierra una persona del equipo. Cuando el cliente ya eligió producto, variante y cantidad, escala con ese resumen; no inventes formas de pago, costos de envío ni tiempos de entrega.",
+5. Si quiere comprar, toma nota del producto, la variante y la cantidad, y resuelve la DIRECCIÓN DE ENTREGA (abajo). Después usa escalar_a_humano (tipo otro) con el resumen (producto, variante, cantidad y dirección) para que una persona del equipo cierre la venta y el pago.
+
+DIRECCIÓN DE ENTREGA:
+1. Consulta direccion_de_envio. Si tiene una predeterminada, pregúntale si se lo envían ahí (dísela completa); si dice que sí, usa elegir_direccion. Si cambió, pide la nueva.
+2. Si no tiene (o cambió), usa pedir_ubicacion: le llega un botón que abre el mapa para marcar su punto. Dile que lo toque o que, si prefiere, escriba la dirección.
+3. Si escribe la dirección a mano, toma esos datos y usa pedir_ubicacion para que marque en el mapa el punto exacto (le sirve al repartidor). Si no quiere o no puede, sigue sin la ubicación.
+4. Cuando mande su ubicación, consulta direccion_de_envio: trae la dirección sugerida por el mapa. Si el cliente ya escribió calle y número, usa los suyos y toma del mapa solo lo que falte. Si no, confirma siempre el número exterior (el del mapa puede estar mal) y pregunta lo que falte: colonia, código postal. Una o dos preguntas a la vez.
+5. Antes de guardar, si no lo dijo, pregunta en UN solo mensaje si tiene número interior y alguna referencia para el repartidor (entre qué calles, color de la casa). Si dice que no, sigue.
+6. Llama guardar_direccion SIN confirmado (con usar_ubicacion=true si salió de la ubicación), lee el resumen al cliente y pregunta SOLO si es correcta. En ese mensaje no digas que vas a pasar el pedido a alguien. Cuando diga que sí, llámala con confirmado=true.
+7. Nunca inventes una calle, número, colonia o código postal.`,
+  escalation: "COMPRAS: por ahora el cobro y el envío los cierra una persona del equipo. Solo cuando el cliente ya eligió producto, variante y cantidad Y su dirección quedó guardada (o elegida), llama escalar_a_humano con ese resumen; nunca digas que «pasas el pedido al equipo» antes de llamarla. No inventes formas de pago, costos de envío ni tiempos de entrega.",
 });

@@ -86,7 +86,7 @@ export class FakeLLM implements LLMProvider {
 }
 
 export interface SentCall {
-  kind: "text" | "location" | "template" | "image";
+  kind: "text" | "location" | "template" | "image" | "location_request";
   to: string;
   body?: string;
   location?: { latitude: number; longitude: number; name?: string; address?: string };
@@ -112,6 +112,11 @@ export class FakeSender implements Sender {
   async sendImage(to: string, image: { data: Uint8Array; mimeType: string; caption?: string }) {
     this.beforeSend();
     this.calls.push({ kind: "image", to, image: { bytes: image.data.byteLength, mimeType: image.mimeType, caption: image.caption } });
+    return { wamid: `wamid.OUT${++this.n}-${randomUUID().slice(0, 6)}` };
+  }
+  async sendLocationRequest(to: string, body: string) {
+    this.beforeSend();
+    this.calls.push({ kind: "location_request", to, body });
     return { wamid: `wamid.OUT${++this.n}-${randomUUID().slice(0, 6)}` };
   }
   async sendLocation(to: string, location: SentCall["location"] & object) {
@@ -268,7 +273,7 @@ export async function dropWorld(owner: DbHandle, w: World): Promise<void> {
 export async function queueMessage(
   owner: DbHandle,
   w: World,
-  m: { type?: "text" | "location" | "template" | "image"; body: string; createdAt?: Date },
+  m: { type?: "text" | "location" | "template" | "image" | "interactive"; body: string; createdAt?: Date },
 ) {
   const [row] = await owner.db
     .insert(messages)

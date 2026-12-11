@@ -26,6 +26,14 @@ export function messageText(m: Pick<Message, "type" | "body" | "transcript">): s
       /* no era JSON: se usa tal cual */
     }
   }
+  if (m.type === "interactive" && m.body?.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(m.body) as { kind?: string; text?: string };
+      if (parsed.kind === "location_request") return `${parsed.text ?? ""} [Botón «Enviar ubicación» enviado]`.trim();
+    } catch {
+      /* no era JSON */
+    }
+  }
   if (m.type === "image" && m.body?.startsWith("{")) {
     // Foto del catalogo que mando el asistente: el cuerpo guarda JSON con el pie de foto.
     try {

@@ -78,6 +78,11 @@ export class SocialClient {
     return this.sendText(to, [location.name, location.address, map].filter(Boolean).join("\n"));
   }
 
+  /** Messenger e Instagram no tienen boton para pedir la ubicacion: se pide por texto. */
+  async sendLocationRequest(to: string, body: string): Promise<{ wamid: string }> {
+    return this.sendText(to, body);
+  }
+
   /**
    * Fotos del catalogo: por ahora se manda el pie de foto como texto (subir archivos a Messenger/Instagram llegara
    * con la revision de esos canales).

@@ -30,6 +30,7 @@ import { activeModules } from "./modules";
 import { GENERIC_PACK, loadPack, type Pack } from "./pack";
 import { decideOutput, modeFor, type Autonomy } from "./policy";
 import { buildSystemPrompt } from "./prompt";
+import type { Geocoder } from "./geocode";
 import { recordEscalation, runTool, toolDefinitions, upcomingAppointments, type ToolRun } from "./tools";
 import type { Attachment, TaskState, TurnContext } from "./types";
 
@@ -55,6 +56,8 @@ export interface RunTurnInput {
   maxIterations?: number;
   /** El mensaje se guarda pero el asistente no responde (negocio sin acceso: pendiente, sin suscripcion...). */
   agentDisabledReason?: string;
+  /** Ubicacion → direccion (tienda en linea). Opcional. */
+  geocoder?: Geocoder;
 }
 
 export interface TurnUsage {
@@ -323,6 +326,7 @@ export async function runAgentTurn(input: RunTurnInput): Promise<TurnResult> {
     attachments: [],
     usedMutation: false,
     escalated: false,
+    ...(input.geocoder ? { geocoder: input.geocoder } : {}),
   };
 
   // 2) Armar el prompt con los datos reales de este cliente.

@@ -1,4 +1,4 @@
-import { ensureConversation, recordOwnerMessage, runAgentTurn } from "@empleado/agent";
+import { ensureConversation, recordOwnerMessage, runAgentTurn, type Geocoder } from "@empleado/agent";
 import { tenantAccess } from "@empleado/inbox";
 import { parseReminderPayload, type InboundJobData, type OutboundJobData } from "@empleado/channels";
 import type { Database } from "@empleado/db";
@@ -26,6 +26,8 @@ export interface InboundDeps {
    * el asistente solo sabe que no pudo transcribirse. Devuelve null si no se puede (formato no soportado, sin audio...).
    */
   transcribeAudio?: (job: InboundJobData) => Promise<{ text: string; model: string; seconds: number | null; costUsd: number } | null>;
+  /** Ubicacion → direccion de entrega (tienda en linea). */
+  geocoder?: Geocoder;
   now?: () => Date;
   log?: Logger;
 }
@@ -139,6 +141,7 @@ export function createInboundProcessor(deps: InboundDeps) {
         mediaUrl: message.mediaUrl ?? (message.mediaId ? `wa-media:${message.mediaId}` : undefined),
         externalMessageId: message.id,
         now: deps.now?.(),
+        geocoder: deps.geocoder,
       });
 
       const queued =

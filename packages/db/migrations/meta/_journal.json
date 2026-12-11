@@ -267,6 +267,13 @@
       "when": 1796993483526,
       "tag": "0037_store_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796995350897,
+      "tag": "0038_contact_addresses",
+      "breakpoints": true
     }
   ]
 }

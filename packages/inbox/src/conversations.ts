@@ -91,6 +91,14 @@ function viewText(m: Pick<typeof messages.$inferSelect, "direction" | "type" | "
       return "📍 Ubicación";
     }
   }
+  if (m.type === "interactive" && m.direction === "out" && m.body?.startsWith("{")) {
+    try {
+      const p = JSON.parse(m.body) as { kind?: string; text?: string };
+      if (p.kind === "location_request") return `${p.text ?? ""}\n📍 [Botón «Enviar ubicación»]`.trim();
+    } catch {
+      /* se muestra tal cual */
+    }
+  }
   if (m.type === "image" && m.direction === "out") {
     try {
       const p = JSON.parse(m.body ?? "{}") as { caption?: string };

@@ -30,6 +30,7 @@ export interface Sender {
     template: { name: string; language: string; bodyParams: string[]; buttonPayloads?: string[] },
   ): Promise<{ wamid: string }>;
   sendImage(to: string, image: { data: Uint8Array; mimeType: string; caption?: string }): Promise<{ wamid: string }>;
+  sendLocationRequest(to: string, body: string): Promise<{ wamid: string }>;
 }
 
 export interface OutboundDeps {
@@ -147,6 +148,18 @@ export function createOutboundProcessor(deps: OutboundDeps) {
           return "failed";
         }
         wamid = (await sender.sendImage(to, { data: image.data, mimeType: image.mimeType, caption: ref.caption })).wamid;
+      } else if (m.type === "interactive") {
+        let req: { kind?: string; text?: string } = {};
+        try {
+          req = JSON.parse(m.body ?? "{}");
+        } catch {
+          /* se trata abajo */
+        }
+        if (req.kind !== "location_request" || !req.text) {
+          await mark(tenantId, m.id, { status: "failed", error: "interactivo_invalido: el contenido guardado no se puede leer" });
+          return "failed";
+        }
+        wamid = (await sender.sendLocationRequest(to, req.text)).wamid;
       } else if (m.type === "template") {
         const tpl = decodeTemplateMessage(m.body);
         if (!tpl) {

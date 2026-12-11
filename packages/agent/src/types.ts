@@ -5,6 +5,7 @@ import type {
   ProposedAction,
   Tenant,
 } from "@empleado/db";
+import type { Geocoder } from "./geocode";
 
 /** Confirmacion pendiente de una accion que modifica datos (crear/cambiar/cancelar cita). */
 export interface PendingAction {
@@ -36,7 +37,13 @@ export interface ImageAttachment {
   imageId: string;
   caption?: string;
 }
-export type Attachment = LocationAttachment | ImageAttachment;
+/** Mensaje de WhatsApp con el boton «Enviar ubicacion»: abre el mapa para que el cliente marque su punto. */
+export interface LocationRequestAttachment {
+  type: "interactive";
+  kind: "location_request";
+  text: string;
+}
+export type Attachment = LocationAttachment | ImageAttachment | LocationRequestAttachment;
 
 /** Todo lo que una herramienta necesita para actuar en nombre de UN cliente de UN negocio. */
 export interface TurnContext {
@@ -58,6 +65,8 @@ export interface TurnContext {
   mode: "live" | "dry";
   /** Solo al ejecutar acciones ya aprobadas por una persona. */
   skipConfirmation?: boolean;
+  /** Convierte la ubicacion que manda el cliente en direccion. Sin el, el asistente pide la direccion a mano. */
+  geocoder?: Geocoder;
   // --- salidas del turno (las llenan las herramientas) ---
   proposedActions: ProposedAction[];
   attachments: Attachment[];

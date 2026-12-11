@@ -6,7 +6,9 @@ export * from "./pack";
 export * from "./modules";
 import "./restaurant"; // registra el modulo de restaurante (herramientas y prompt)
 export { consultMenu } from "./restaurant";
-import "./store"; // registra el modulo de tienda en linea (catalogo y fotos)
+import "./store"; // registra el modulo de tienda en linea (catalogo, fotos y direcciones)
+export * from "./geocode";
+export { formatAddress, parseLocationBody } from "./addresses";
 export { consultCatalog } from "./store";
 export * from "./reservations";
 export * from "./policy";

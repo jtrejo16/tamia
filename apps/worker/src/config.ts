@@ -35,6 +35,8 @@ export interface WorkerConfig {
   transcriptionModel?: string;
   /** Clave de Groq: voz a texto con cupo gratuito (alternativa a OpenRouter, que pide saldo). */
   groqApiKey?: string;
+  /** Google Maps (Geocoding API) para convertir ubicaciones en direcciones. Sin ella se usa OpenStreetMap. */
+  googleMapsApiKey?: string;
   webhookPort: number;
 }
 
@@ -50,6 +52,7 @@ export function loadConfig(): WorkerConfig {
     llmMode: process.env.LLM_MODE,
     transcriptionModel: process.env.TRANSCRIPTION_MODEL?.trim() || undefined,
     groqApiKey: process.env.GROQ_API_KEY?.trim() || undefined,
+    googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY?.trim() || undefined,
     webhookPort: Number(process.env.WEBHOOK_PORT || 3001),
   };
 }

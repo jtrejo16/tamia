@@ -339,6 +339,15 @@ describe("cliente de WhatsApp", () => {
     });
   });
 
+  it("pide la ubicacion con el boton nativo de WhatsApp", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(ok());
+    await client(fetchMock).sendLocationRequest("1", "Marca tu punto");
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toMatchObject({
+      type: "interactive",
+      interactive: { type: "location_request_message", body: { text: "Marca tu punto" }, action: { name: "send_location" } },
+    });
+  });
+
   it("markRead usa status=read y nunca lanza", async () => {
     const fetchMock = vi.fn().mockResolvedValue(err(500, 1));
     await expect(client(fetchMock).markRead("wamid.IN")).resolves.toBeUndefined();

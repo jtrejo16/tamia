@@ -70,6 +70,15 @@ export function CustomerDetailView({ id }: { id: string }) {
     setBusy(null);
   }
 
+  async function removeAddress(addressId: string) {
+    setBusy(addressId);
+    setError(null);
+    const r = await api<{ ok: true }>(`/api/customers/${id}`, { method: "POST", body: { deleteAddressId: addressId } });
+    if (!r.ok) setError(r.message);
+    await res.reload();
+    setBusy(null);
+  }
+
   async function merge(keepId: string, mergeId: string, name: string) {
     if (!window.confirm(`¿Unir a "${c?.name}" con "${name}"?\n\nSe juntan sus conversaciones, ${restaurant ? "pedidos, reservaciones" : "citas"} y llamadas en un solo cliente. No se puede deshacer.`)) return;
     setBusy(mergeId);
@@ -264,6 +273,39 @@ export function CustomerDetailView({ id }: { id: string }) {
                 </ul>
               )}
             </Card>
+            )}
+
+            {c.addresses.length > 0 && (
+              <Card title="Direcciones de entrega" hint="Las confirmó con el asistente. En su próxima compra solo se le pregunta si es la misma.">
+                <ul className="space-y-2">
+                  {c.addresses.map((a) => (
+                    <li key={a.id} className="flex items-start justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2.5">
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-500">
+                          {a.label ?? "Dirección"}
+                          {a.isDefault && <Badge tone="teal">Predeterminada</Badge>}
+                        </p>
+                        <p className="text-sm text-slate-800">{a.text}</p>
+                        {a.mapsUrl && (
+                          <a href={a.mapsUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-teal-700 hover:underline">
+                            Ver en el mapa
+                          </a>
+                        )}
+                      </div>
+                      {allowed && (
+                        <Button
+                          variant="ghost"
+                          className="shrink-0 px-2 py-1 text-xs text-rose-700"
+                          loading={busy === a.id}
+                          onClick={() => window.confirm("¿Borrar esta dirección? El asistente se la volverá a pedir en su próxima compra.") && void removeAddress(a.id)}
+                        >
+                          Borrar
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
             )}
 
             {c.possibleSame.length > 0 && (

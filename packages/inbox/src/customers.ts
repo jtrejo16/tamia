@@ -1,5 +1,5 @@
-import { phoneVariants, type MatchReason } from "@empleado/agent";
-import { appointments, auditLog, channels, contacts, conversations, orderItems, orders, reservations, services, staff, tenants, withTenant, type Database, type OrderStatus, type ReservationStatus, type Tx } from "@empleado/db";
+import { formatAddress, phoneVariants, type MatchReason } from "@empleado/agent";
+import { appointments, auditLog, channels, contactAddresses, contacts, conversations, orderItems, orders, reservations, services, staff, tenants, withTenant, type Database, type OrderStatus, type ReservationStatus, type Tx } from "@empleado/db";
 import { hasModule, modulesFor } from "@empleado/shared";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { listAppointments, type AppointmentView } from "./appointments";
@@ -332,6 +332,8 @@ export interface CustomerDetail {
   /** Posibles duplicados (mismo nombre o telefono por otra red), para unirlos desde la bandeja. */
   possibleSame: Array<{ contactId: string; name: string; phone: string | null; reason: MatchReason }>;
   otherPhones: string[];
+  /** Direcciones de entrega que el cliente confirmo con el asistente (tienda en linea); la predeterminada primero. */
+  addresses: Array<{ id: string; label: string | null; text: string; isDefault: boolean; mapsUrl: string | null; lastUsedAt: Date | null }>;
 }
 
 export async function getCustomer(
@@ -347,7 +349,7 @@ export async function getCustomer(
 
     const [tenant] = await tx.select({ vertical: tenants.vertical, profile: tenants.profile }).from(tenants).where(eq(tenants.id, ctx.tenantId));
     const limits = limitsFor(modulesFor(tenant?.vertical, tenant?.profile?.modules));
-    const [convs, appts, ords, ress] = await Promise.all([
+    const [convs, appts, ords, ress, addrs] = await Promise.all([
       tx
         .select({ id: conversations.id, channel: channels.type, lastMessageAt: conversations.lastMessageAt })
         .from(conversations)
@@ -363,6 +365,7 @@ export async function getCustomer(
         .orderBy(desc(appointments.startsAt)),
       tx.select().from(orders).where(eq(orders.contactId, c.id)).orderBy(desc(orders.createdAt)),
       tx.select().from(reservations).where(eq(reservations.contactId, c.id)).orderBy(desc(reservations.startsAt)),
+      tx.select().from(contactAddresses).where(eq(contactAddresses.contactId, c.id)).orderBy(desc(contactAddresses.isDefault), desc(contactAddresses.lastUsedAt)),
     ]);
 
     // Lo que pidio en cada pedido (de todos los entregados para el platillo favorito; de los 50 mas recientes para mostrar).
@@ -439,6 +442,14 @@ export async function getCustomer(
       frequentNoShow: noShows >= 2,
       channels: [...new Set(convs.map((v) => v.channel))].sort(),
       conversations: convs,
+      addresses: addrs.map((a) => ({
+        id: a.id,
+        label: a.label,
+        text: formatAddress(a),
+        isDefault: a.isDefault,
+        mapsUrl: a.latitude !== null && a.longitude !== null ? `https://www.google.com/maps?q=${a.latitude},${a.longitude}` : null,
+        lastUsedAt: a.lastUsedAt,
+      })),
       appointments: history,
       orders: ords.slice(0, 50).map((o) => ({ id: o.id, number: o.number, createdAt: o.createdAt, status: o.status, mode: o.mode, channel: o.channel, totalCents: o.totalCents, items: itemsText(o.id) })),
       reservations: resHistory.slice(0, 50),
@@ -631,4 +642,18 @@ export async function listAppointmentsToClose(db: Database, ctx: PanelContext, o
   const now = options.now ?? new Date();
   const rows = await listAppointments(db, ctx, { from: new Date(now.getTime() - 120 * DAY_MS), to: now, limit: 500, now });
   return rows.filter((a) => a.endsAt.getTime() < now.getTime()).sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime());
+}
+
+/** Borra una direccion de entrega del cliente (por ejemplo si pidio que se elimine). */
+export async function deleteCustomerAddress(db: Database, ctx: PanelContext, contactId: string, addressId: string): Promise<Success | Failure<"forbidden" | "not_found">> {
+  if (!can(ctx.role, "reply")) return fail("forbidden");
+  return withTenant(db, { tenantId: ctx.tenantId, userId: ctx.userId }, async (tx) => {
+    const [row] = await tx
+      .delete(contactAddresses)
+      .where(and(eq(contactAddresses.id, addressId), eq(contactAddresses.contactId, contactId)))
+      .returning({ id: contactAddresses.id });
+    if (!row) return fail("not_found" as const);
+    await tx.insert(auditLog).values({ tenantId: ctx.tenantId, userId: ctx.userId, action: "customer.address.deleted", entity: "contact", entityId: contactId, diff: { addressId } });
+    return { ok: true as const };
+  });
 }

@@ -73,6 +73,18 @@ export class WhatsAppClient {
   }
 
   /**
+   * Mensaje con el boton «Enviar ubicacion»: al tocarlo, WhatsApp abre el mapa para que el cliente marque su punto y
+   * lo manda como un mensaje de ubicacion normal. Solo dentro de la ventana de 24 horas (es una respuesta).
+   */
+  async sendLocationRequest(to: string, body: string): Promise<{ wamid: string }> {
+    return this.send({
+      to,
+      type: "interactive",
+      interactive: { type: "location_request_message", body: { text: body.slice(0, 1024) }, action: { name: "send_location" } },
+    });
+  }
+
+  /**
    * Envia una foto: primero la sube a WhatsApp (POST /{phone_number_id}/media) y luego la manda por su id.
    * Asi no hace falta una URL publica. WhatsApp acepta JPEG y PNG de hasta 5 MB.
    */

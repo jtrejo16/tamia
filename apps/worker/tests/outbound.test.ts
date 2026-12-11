@@ -101,6 +101,17 @@ describe("procesador de envios", () => {
     expect((await get(gone.id)).error).toMatch(/^foto_no_encontrada/);
   });
 
+  it("manda el boton para pedir la ubicacion; un interactivo ilegible falla sin reintentar", async () => {
+    const { w, sender, process, get } = await setup();
+    const m = await queueMessage(dbs.owner, w, { type: "interactive", body: JSON.stringify({ type: "interactive", kind: "location_request", text: "Marca tu punto" }) });
+    await process({ tenantId: w.tenantId, messageId: m.id });
+    expect(sender.calls[0]).toMatchObject({ kind: "location_request", to: w.waId, body: "Marca tu punto" });
+    expect((await get(m.id)).status).toBe("sent");
+    const bad = await queueMessage(dbs.owner, w, { type: "interactive", body: "{}" });
+    await process({ tenantId: w.tenantId, messageId: bad.id });
+    expect((await get(bad.id)).error).toMatch(/^interactivo_invalido/);
+  });
+
   it("una ubicacion sin coordenadas se manda como texto con direccion y mapa", async () => {
     const { w, sender, process } = await setup();
     const m = await queueMessage(dbs.owner, w, {
