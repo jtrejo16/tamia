@@ -538,9 +538,9 @@ export function StatsView({ tenantId, embedded }: { tenantId?: string; embedded?
             </Card>
           </div>
 
-          {/* ---- costo de IA (solo dueño) */}
+          {/* ---- costo de IA (solo operador) */}
           {s.ai && (
-            <Card title="Costo de inteligencia artificial" hint="Solo lo ve el dueño. Es lo que consume tu asistente (modelos de lenguaje, voz y mensajes).">
+            <Card title="Costo de inteligencia artificial" hint="Solo lo ve el operador de Jovia. Es lo que consume el asistente de este negocio (modelos de lenguaje, voz y mensajes).">
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 <Stat label="Costo del periodo" value={usd(s.ai.costUsd)} />
                 <Stat label="Por conversación" value={s.ai.costPerConversationUsd === null ? "—" : usd(s.ai.costPerConversationUsd)} />

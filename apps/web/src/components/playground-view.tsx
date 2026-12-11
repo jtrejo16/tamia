@@ -186,10 +186,6 @@ function TurnDetails({ turn }: { turn: Turn }) {
               <p className="break-all text-slate-600">resultado: {short(t.result)}</p>
             </div>
           ))}
-          <p className="border-t border-slate-100 pt-1.5">
-            {turn.usage.models.join(", ") || "sin modelo"} · {turn.usage.tokensIn.toLocaleString("es-MX")} tokens de entrada ·{" "}
-            {turn.usage.costUsd === 0 ? "sin costo" : `US$${turn.usage.costUsd.toFixed(5)}`}
-          </p>
         </div>
       </details>
     </div>

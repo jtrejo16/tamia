@@ -256,7 +256,8 @@ async function core(tx: Tx, tenantId: string, a: Date, b: Date): Promise<Core> {
 export async function getStats(
   db: Database,
   ctx: PanelContext,
-  opts: { days?: number; now?: Date } = {},
+  // includeAiCost: costo y tokens de IA. Solo para el operador de la plataforma; el negocio no los ve.
+  opts: { days?: number; now?: Date; includeAiCost?: boolean } = {},
 ): Promise<StatsView> {
   const days = (STATS_RANGES as readonly number[]).includes(opts.days ?? 30) ? (opts.days ?? 30) : 30;
   const to = opts.now ?? new Date();
@@ -265,7 +266,7 @@ export async function getStats(
   const t = ctx.tenantId;
   const A = iso(from);
   const B = iso(to);
-  const isOwner = ctx.role === "owner";
+  const includeAiCost = opts.includeAiCost === true;
 
   return withTenant(db, { tenantId: t, userId: ctx.userId }, async (tx) => {
     const [tenant] = await rows<{ tz: string; vertical: string; modules: unknown }>(tx, sql`select timezone as tz, vertical, profile->'modules' as modules from tenants where id = ${t}`);
@@ -569,9 +570,9 @@ export async function getStats(
           from calls where tenant_id = ${t} and coalesce(started_at, created_at) >= ${A}::timestamptz and coalesce(started_at, created_at) < ${B}::timestamptz`,
     );
 
-    // ---- costo de IA (solo dueño)
+    // ---- costo de IA (solo operador)
     let ai: StatsView["ai"] = null;
-    if (isOwner) {
+    if (includeAiCost) {
       const u = await rows<{ kind: string; micros: number | string; tin: number | string; tout: number | string }>(
         tx,
         sql`select kind::text as kind, coalesce(sum(cost_usd_micros), 0) as micros, coalesce(sum(tokens_in), 0) as tin, coalesce(sum(tokens_out), 0) as tout

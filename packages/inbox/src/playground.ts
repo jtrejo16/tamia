@@ -15,7 +15,8 @@ export interface PlaygroundTurn {
   proposedActions: ProposedAction[];
   attachments: Attachment[];
   toolTrace: Array<{ name: string; args: unknown; result: Record<string, unknown> }>;
-  usage: { calls: number; tokensIn: number; tokensOut: number; costUsd: number; models: string[] };
+  // Modelos, tokens y costo de IA no se muestran al negocio: solo los ve el operador (panel de costos).
+  usage: { calls: number };
 }
 
 /** El canal "playground" no envia nada a ningun lado: solo existe para probar el agente. */
@@ -87,13 +88,7 @@ export async function runPlaygroundTurn(
         args: t.args,
         result: t.result,
       })),
-      usage: {
-        calls: result.usage.calls,
-        tokensIn: result.usage.tokensIn,
-        tokensOut: result.usage.tokensOut,
-        costUsd: result.usage.costUsd,
-        models: result.usage.models,
-      },
+      usage: { calls: result.usage.calls },
     },
   };
 }

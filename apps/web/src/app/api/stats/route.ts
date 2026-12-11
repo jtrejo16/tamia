@@ -7,7 +7,8 @@ import { getDb } from "@/lib/server";
 export const dynamic = "force-dynamic";
 
 /**
- * Estadisticas del negocio de la sesion. ?days=7|30|90 (otro valor = 30). El costo de IA solo lo recibe el dueño.
+ * Estadisticas del negocio de la sesion. ?days=7|30|90 (otro valor = 30).
+ * El costo y los tokens de IA solo los recibe el operador (con ?tenant=); el negocio nunca.
  * Con ?tenant=<id> las ve un OPERADOR de la plataforma para ese cliente (la base confirma que lo es).
  */
 export const GET = authed(async (req, ctx) => {
@@ -20,5 +21,5 @@ export const GET = authed(async (req, ctx) => {
     if (!support) return failure("forbidden");
     target = support;
   }
-  return NextResponse.json({ ok: true, stats: await getStats(getDb(), target, { days }) });
+  return NextResponse.json({ ok: true, stats: await getStats(getDb(), target, { days, includeAiCost: target !== ctx }) });
 });

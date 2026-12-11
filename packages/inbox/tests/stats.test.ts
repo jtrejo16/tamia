@@ -114,7 +114,7 @@ describe("estadisticas del negocio", () => {
 
   it("calcula citas, seguimiento, clientes que regresan, llamadas y costo de IA", async () => {
     const w = await busyWorld();
-    const s = await getStats(dbs.app.db, w.owner, { days: 30, now: NOW });
+    const s = await getStats(dbs.app.db, w.owner, { days: 30, now: NOW, includeAiCost: true });
 
     expect(s.appointments).toMatchObject({ created: 5, byAssistant: 1, manual: 4, upcoming7d: 1, upcomingUnconfirmed7d: 1 });
     expect(s.appointments.assistantShare).toBeCloseTo(0.2);
@@ -159,7 +159,7 @@ describe("estadisticas del negocio", () => {
     expect((await getStats(dbs.app.db, w.owner, { days: 5 as never, now: NOW })).range.days).toBe(30); // rango invalido -> 30
   });
 
-  it("un negocio solo ve lo suyo, y el costo de IA es solo para el dueño", async () => {
+  it("un negocio solo ve lo suyo, y el costo de IA no lo ve nadie del negocio (solo el operador)", async () => {
     const a = await busyWorld();
     const b = await makeWorld(dbs.owner);
     worlds.push(b);
@@ -172,6 +172,7 @@ describe("estadisticas del negocio", () => {
     expect(sb.response.medianSeconds).toBeNull();
     expect(sb.followUp.reminderCoverage).toBeNull();
 
+    expect((await getStats(dbs.app.db, a.owner, { days: 30, now: NOW })).ai).toBeNull();
     const asAgent = await getStats(dbs.app.db, a.agent, { days: 30, now: NOW });
     expect(asAgent.ai).toBeNull();
     expect(asAgent.messages.inbound).toBe(3);
