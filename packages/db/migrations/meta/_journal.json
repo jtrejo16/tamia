@@ -288,6 +288,13 @@
       "when": 1796999840517,
       "tag": "0040_payment_connection_lookup",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797012743110,
+      "tag": "0041_operator_voice_addon",
+      "breakpoints": true
     }
   ]
 }

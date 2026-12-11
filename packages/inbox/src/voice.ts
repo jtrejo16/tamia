@@ -13,6 +13,7 @@ import {
   withTenant,
   type Database,
 } from "@empleado/db";
+import { hasVoiceAddon } from "@empleado/shared";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { tenantAccess } from "./billing";
@@ -22,9 +23,17 @@ import { can, fail, type Failure, type PanelContext, type Success } from "./type
 
 const scope = (ctx: PanelContext) => ({ tenantId: ctx.tenantId, userId: ctx.userId });
 
+/** ¿El negocio tiene habilitado el complemento de llamadas? Lo decide el operador de la plataforma (tenants.profile.voice). */
+async function voiceAddonOn(tx: Parameters<Parameters<typeof withTenant>[2]>[0], tenantId: string): Promise<boolean> {
+  const [t] = await tx.select({ profile: tenants.profile }).from(tenants).where(eq(tenants.id, tenantId));
+  return hasVoiceAddon(t?.profile);
+}
+
 // ----------------------------------------------------------------- ajustes (panel)
 
 export interface VoiceSettingsView {
+  /** El operador habilito el complemento de llamadas para este negocio. Sin el, el panel no muestra nada de llamadas. */
+  available: boolean;
   enabled: boolean;
   allowBooking: boolean;
   /** Restaurante: el asistente toma pedidos por telefono (si no, solo informa el menu). */
@@ -55,9 +64,10 @@ const settingsSchema = z.object({
 });
 
 export async function getVoiceSettings(db: Database, ctx: PanelContext, retellConfigured: boolean): Promise<VoiceSettingsView> {
-  const [row] = await withTenant(db, scope(ctx), (tx) => tx.select().from(voiceSettings));
+  const [available, row] = await withTenant(db, scope(ctx), async (tx) => [await voiceAddonOn(tx, ctx.tenantId), (await tx.select().from(voiceSettings))[0]] as const);
   return {
-    enabled: row?.enabled ?? false,
+    available,
+    enabled: available && (row?.enabled ?? false),
     allowBooking: row?.allowBooking ?? false,
     allowOrders: row?.allowOrders ?? false,
     allowReservations: row?.allowReservations ?? false,
@@ -75,8 +85,9 @@ export async function saveVoiceSettings(
   db: Database,
   ctx: PanelContext,
   raw: unknown,
-): Promise<Success | Failure<"forbidden"> | (Failure<"invalid"> & { details: string[] })> {
+): Promise<Success | Failure<"forbidden" | "module_off"> | (Failure<"invalid"> & { details: string[] })> {
   if (!can(ctx.role, "configure")) return fail("forbidden");
+  if (!(await withTenant(db, scope(ctx), (tx) => voiceAddonOn(tx, ctx.tenantId)))) return fail("module_off");
   const parsed = settingsSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: "invalid", details: parsed.error.issues.map((i) => i.message) };
   const v = parsed.data;
@@ -107,7 +118,7 @@ export async function saveVoiceSettings(
   return { ok: true };
 }
 
-export type VoiceSyncError = "forbidden" | "retell_unavailable" | "missing_voice" | "retell_rejected" | "retell_down";
+export type VoiceSyncError = "forbidden" | "module_off" | "retell_unavailable" | "missing_voice" | "retell_rejected" | "retell_down";
 
 /**
  * Crea o actualiza en Retell el agente de este negocio con su prompt y sus funciones (que apuntan a
@@ -121,6 +132,7 @@ export async function syncVoiceAgent(
   input: { baseUrl: string; defaultVoiceId?: string; economy?: { model?: string; analysisModel?: string; maxCallMs?: number; silenceMs?: number } },
 ): Promise<Success<{ agentId: string }> | Failure<VoiceSyncError>> {
   if (!can(ctx.role, "configure")) return fail("forbidden");
+  if (!(await withTenant(db, scope(ctx), (tx) => voiceAddonOn(tx, ctx.tenantId)))) return fail("module_off");
   if (!retell) return fail("retell_unavailable");
 
   const loaded = await withTenant(db, scope(ctx), async (tx) => {
@@ -420,8 +432,8 @@ export async function runVoiceTool(
   if (!access.allowed) {
     return { error: "servicio_no_disponible", instruccion: "Discúlpate: el servicio no está disponible en este momento y pide que llamen más tarde. Despídete." };
   }
-  const [settings] = await withTenant(db, { tenantId }, (tx) => tx.select().from(voiceSettings));
-  if (!settings?.enabled) return { error: "voz_desactivada" };
+  const [addon, [settings]] = await withTenant(db, { tenantId }, async (tx) => [await voiceAddonOn(tx, tenantId), await tx.select().from(voiceSettings)] as const);
+  if (!addon || !settings?.enabled) return { error: "voz_desactivada" };
   if (!voiceToolNames(settings.allowBooking, Boolean(settings.transferNumber), settings.allowOrders, settings.allowReservations).includes(req.name)) {
     return { error: "herramienta_no_permitida", instruccion: "Esa acción no está disponible por teléfono. Pasa a una persona con escalar_a_humano." };
   }
@@ -481,8 +493,8 @@ export interface CallView {
 }
 
 export async function listCalls(db: Database, ctx: PanelContext, options: { limit?: number } = {}): Promise<CallView[]> {
-  const rows = await withTenant(db, scope(ctx), (tx) =>
-    tx
+  const rows = await withTenant(db, scope(ctx), async (tx) =>
+    !(await voiceAddonOn(tx, ctx.tenantId)) ? [] : tx
       .select({ c: calls, contact: contacts })
       .from(calls)
       .leftJoin(contacts, eq(contacts.id, calls.contactId))

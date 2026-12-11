@@ -22,10 +22,28 @@ const RESTAURANT_HINTS: Record<CustomerSegment, string> = {
   perdido: "Más de 60 días sin pedir ni venir, y nada en curso.",
 };
 
-export function SegmentBadge({ segment, restaurant = false }: { segment: CustomerSegment; restaurant?: boolean }) {
+/** Los mismos segmentos explicados para una tienda en linea: se cuenta cada pedido ya pagado. */
+const SHOP_HINTS: Record<CustomerSegment, string> = {
+  prospecto: "Escribió o llamó, pero nunca ha comprado.",
+  nuevo: "Tiene un pedido por pagar o una sola compra.",
+  recurrente: "Ya compró 2 o más veces.",
+  en_riesgo: "Más de 60 días sin comprar y sin pedido por pagar.",
+  perdido: "Más de 120 días sin comprar y sin pedido por pagar.",
+};
+
+/** Estados de un pedido de la tienda en linea. */
+export const STORE_ORDER_STATUS: Record<string, { text: string; tone: Tone }> = {
+  awaiting_payment: { text: "Por pagar", tone: "amber" },
+  paid: { text: "Pagado", tone: "green" },
+  shipped: { text: "Enviado", tone: "sky" },
+  delivered: { text: "Entregado", tone: "green" },
+  cancelled: { text: "Cancelado", tone: "slate" },
+};
+
+export function SegmentBadge({ segment, restaurant = false, shop = false }: { segment: CustomerSegment; restaurant?: boolean; shop?: boolean }) {
   const s = SEGMENTS[segment];
   return (
-    <span title={restaurant ? RESTAURANT_HINTS[segment] : s.hint}>
+    <span title={shop ? SHOP_HINTS[segment] : restaurant ? RESTAURANT_HINTS[segment] : s.hint}>
       <Badge tone={s.tone}>{s.text}</Badge>
     </span>
   );

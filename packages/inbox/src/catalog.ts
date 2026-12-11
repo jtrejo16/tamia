@@ -171,7 +171,11 @@ export async function saveProduct(db: Database, ctx: PanelContext, input: Produc
       const fields = { name: clean.name, description: clean.description, category: clean.category, priceCents: clean.priceCents, active: clean.active, optionNames: clean.optionNames, updatedAt: now };
 
       let productId: string;
+      // Precio base anterior: las variantes que tenian ese mismo precio escrito eran una copia (no un precio propio) y deben seguir al nuevo.
+      let oldBase: number | null = null;
       if (input.id) {
+        const [prev] = await tx.select({ priceCents: storeProducts.priceCents }).from(storeProducts).where(eq(storeProducts.id, input.id));
+        oldBase = prev?.priceCents ?? null;
         const [row] = await tx.update(storeProducts).set(fields).where(eq(storeProducts.id, input.id)).returning({ id: storeProducts.id });
         if (!row) return fail("not_found" as const);
         productId = row.id;
@@ -196,7 +200,8 @@ export async function saveProduct(db: Database, ctx: PanelContext, input: Produc
           .where(inArray(storeVariants.id, keep));
       }
       for (const [i, v] of clean.variants.entries()) {
-        const row = { optionValues: v.values, sku: v.sku, priceCents: v.priceCents, stock: v.stock, active: v.active, sortOrder: i, updatedAt: now };
+        const inherited = oldBase !== null && oldBase !== clean.priceCents && v.priceCents === oldBase;
+        const row = { optionValues: v.values, sku: v.sku, priceCents: inherited ? null : v.priceCents, stock: v.stock, active: v.active, sortOrder: i, updatedAt: now };
         if (v.id && mine.has(v.id)) await tx.update(storeVariants).set(row).where(eq(storeVariants.id, v.id));
         else await tx.insert(storeVariants).values({ tenantId: ctx.tenantId, productId, ...row });
       }

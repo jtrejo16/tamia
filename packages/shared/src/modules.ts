@@ -36,4 +36,8 @@ export function modulesFor(vertical: string | null | undefined, override?: unkno
   return [...new Set(base.filter(isModuleId))];
 }
 
+/** Complemento de llamadas (agente de voz): no es un giro ni un modulo; el operador lo habilita por negocio (profile.voice). Se suma a los modulos del panel con este nombre. */
+export const VOICE_ADDON = "llamadas";
+export const hasVoiceAddon = (profile: { voice?: unknown } | null | undefined): boolean => profile?.voice === true;
+
 export const hasModule = (modules: readonly string[], id: ModuleId): boolean => modules.includes(id);

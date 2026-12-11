@@ -79,7 +79,11 @@ async function mpCall<T>(deps: Pick<MercadoPagoAppDeps, "fetch" | "apiBase">, me
     throw new MercadoPagoAppError(`Fallo de red con Mercado Pago (${e instanceof Error ? e.name : "error"})`, 0);
   }
   const json = (await res.json().catch(() => ({}))) as T & { message?: string; error?: string };
-  if (!res.ok) throw new MercadoPagoAppError(json.message ?? json.error ?? `Mercado Pago respondio ${res.status}`, res.status);
+  if (!res.ok) {
+    // Mercado Pago explica el rechazo en el cuerpo (message/error/errors/cause): se deja en el mensaje para el log (no trae secretos).
+    const detail = JSON.stringify(json).slice(0, 400);
+    throw new MercadoPagoAppError(`Mercado Pago respondio ${res.status}: ${json.message ?? json.error ?? ""} ${detail}`.trim(), res.status);
+  }
   return json;
 }
 

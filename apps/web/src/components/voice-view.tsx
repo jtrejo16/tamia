@@ -22,8 +22,17 @@ const SENTIMENT: Record<string, string> = { Positive: "😊", Neutral: "😐", N
 export function CallsView() {
   const panel = usePanel();
   const fmt = makeFormatters(panel.timezone);
-  const { data, error, loading } = usePolling<{ ok: true; items: Call[] }>("/api/calls", 15000);
+  const enabled = panel.modules.includes("llamadas");
+  const { data, error, loading } = usePolling<{ ok: true; items: Call[] }>(enabled ? "/api/calls" : null, 15000);
   const now = new Date();
+
+  if (!enabled) {
+    return (
+      <div className="mx-auto h-full max-w-4xl p-4 sm:p-6">
+        <Alert tone="sky">Las llamadas son un complemento que tu negocio aún no tiene. Pídelo al equipo de Jovia y las habilitamos.</Alert>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto h-full max-w-4xl space-y-4 overflow-y-auto p-4 sm:p-6">

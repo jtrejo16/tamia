@@ -47,7 +47,7 @@ const ITEMS: NavItem[] = [
   { href: "/aprobaciones", label: "Aprobaciones", icon: ICONS.check, badge: "approvals" },
   { href: "/citas", label: "Citas", icon: ICONS.calendar, badge: null, module: "citas" },
   { href: "/clientes", label: "Clientes", icon: ICONS.users, badge: null },
-  { href: "/llamadas", label: "Llamadas", icon: ICONS.phone, badge: null },
+  { href: "/llamadas", label: "Llamadas", icon: ICONS.phone, badge: null, module: "llamadas" },
   { href: "/estadisticas", label: "Estadísticas", icon: ICONS.chart, badge: null, group: "negocio" },
   { href: "/probador", label: "Probador", icon: ICONS.flask, badge: null, group: "negocio" },
   { href: "/configuracion", label: "Ajustes", icon: ICONS.cog, badge: null, group: "negocio" },

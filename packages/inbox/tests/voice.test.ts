@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { appointments, calls, channels, contacts, conversations, handoffs, messages, subscriptions, tenants, voiceSettings } from "@empleado/db";
+import { appointments, calls, channels, contacts, conversations, handoffs, messages, subscriptions, tenants, users, voiceSettings } from "@empleado/db";
 import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -8,6 +8,7 @@ import {
   getVoiceSettings,
   handleCallEvent,
   listCalls,
+  operatorChangeVoiceAddon,
   runVoiceTool,
   saveVoiceSettings,
   sendHumanMessage,
@@ -38,6 +39,7 @@ async function world() {
   const w = await makeWorld(dbs.owner);
   worlds.push(w);
   await dbs.owner.db.insert(subscriptions).values({ tenantId: w.tenantId, status: "comped" }); // con acceso vigente
+  await dbs.owner.db.update(tenants).set({ profile: { voice: true } }).where(eq(tenants.id, w.tenantId)); // complemento de llamadas habilitado
   return w;
 }
 
@@ -508,5 +510,41 @@ describe("transferir la llamada a una persona", () => {
     const c = call(agentId);
     await handleCallEvent(dbs.app.db, { event: "call_started", call: c });
     expect((await runVoiceTool(dbs.app.db, { call: c, name: "puede_transferir", args: {} }, { now: NOW })).error).toBe("herramienta_no_permitida");
+  });
+});
+
+describe("complemento de llamadas (lo habilita el operador)", () => {
+  it("sin el complemento no hay llamadas: no se guardan ajustes, no se sincroniza y no se listan; al habilitarlo todo vuelve", async () => {
+    const w = await makeWorld(dbs.owner);
+    worlds.push(w);
+    await dbs.owner.db.insert(subscriptions).values({ tenantId: w.tenantId, status: "comped" });
+    expect((await getVoiceSettings(dbs.app.db, w.owner, true)).available).toBe(false);
+    expect(await saveVoiceSettings(dbs.app.db, w.owner, { enabled: true, allowBooking: false })).toMatchObject({ ok: false, error: "module_off" });
+    const { client } = fakeRetell();
+    expect(await syncVoiceAgent(dbs.app.db, client, w.owner, { baseUrl: "https://panel.test" })).toMatchObject({ ok: false, error: "module_off" });
+    expect(await listCalls(dbs.app.db, w.owner)).toEqual([]);
+
+    await dbs.owner.db.update(tenants).set({ profile: { voice: true } }).where(eq(tenants.id, w.tenantId));
+    expect((await getVoiceSettings(dbs.app.db, w.owner, true)).available).toBe(true);
+    expect(await saveVoiceSettings(dbs.app.db, w.owner, { enabled: true, allowBooking: false })).toEqual({ ok: true });
+  });
+
+  it("el operador lo habilita y lo quita; al quitarlo se apaga la voz del negocio, y un usuario normal no puede", async () => {
+    const op = await makeWorld(dbs.owner);
+    const client = await world();
+    worlds.push(op);
+    await dbs.owner.db.update(users).set({ isOperator: true }).where(eq(users.id, op.ownerId));
+
+    expect(await operatorChangeVoiceAddon(dbs.app.db, client.ownerId, client.tenantId, false)).toMatchObject({ ok: false, error: "forbidden" });
+    expect(await operatorChangeVoiceAddon(dbs.app.db, op.ownerId, client.tenantId, "si")).toMatchObject({ ok: false, error: "invalid" });
+    // `world()` ya lo trae habilitado: quitarlo apaga tambien los ajustes de voz.
+    await saveVoiceSettings(dbs.app.db, client.owner, { enabled: true, allowBooking: false });
+    expect(await operatorChangeVoiceAddon(dbs.app.db, op.ownerId, client.tenantId, false)).toEqual({ ok: true, changed: true });
+    expect((await getVoiceSettings(dbs.app.db, client.owner, true)).available).toBe(false);
+    const [row] = await dbs.owner.db.select().from(voiceSettings).where(eq(voiceSettings.tenantId, client.tenantId));
+    expect(row!.enabled).toBe(false);
+    expect(await operatorChangeVoiceAddon(dbs.app.db, op.ownerId, client.tenantId, false)).toEqual({ ok: true, changed: false });
+    expect(await operatorChangeVoiceAddon(dbs.app.db, op.ownerId, client.tenantId, true)).toEqual({ ok: true, changed: true });
+    expect((await getVoiceSettings(dbs.app.db, client.owner, true)).available).toBe(true);
   });
 });

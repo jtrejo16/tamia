@@ -53,6 +53,21 @@ describe("catálogo de la tienda", () => {
     ]);
   });
 
+  it("al cambiar el precio del producto, las variantes que tenían el precio anterior copiado siguen al nuevo; las de precio propio no", async () => {
+    const w = await storeWorld();
+    const r = await saveProduct(dbs.app.db, w.owner, { name: "Camisa", price: "1500", optionNames: ["Talla"], variants: [{ values: ["M"], price: "1500" }, { values: ["L"], price: "1800" }, { values: ["XL"] }] });
+    if (!r.ok) throw new Error("no se creó");
+    const first = await getCatalog(dbs.app.db, w.owner);
+    if (!first.ok) throw new Error("sin catálogo");
+    const p = first.products[0]!;
+    const again = await saveProduct(dbs.app.db, w.owner, { id: p.id, name: "Camisa", price: "100", optionNames: ["Talla"], variants: p.variants.map((v) => ({ id: v.id, values: v.values, price: v.priceCents === null ? "" : String(v.priceCents / 100) })) });
+    expect(again.ok).toBe(true);
+    const after = await getCatalog(dbs.app.db, w.owner);
+    if (!after.ok) throw new Error("sin catálogo");
+    expect(after.products[0]!.priceCents).toBe(10000);
+    expect(after.products[0]!.variants.map((v) => [v.label, v.priceCents])).toEqual([["M", null], ["L", 180000], ["XL", null]]);
+  });
+
   it("al editar conserva los ids de las variantes que siguen y borra las que se quitaron", async () => {
     const w = await storeWorld();
     const r = await saveProduct(dbs.app.db, w.owner, playera);

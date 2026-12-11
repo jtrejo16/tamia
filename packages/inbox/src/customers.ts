@@ -1,5 +1,5 @@
 import { formatAddress, phoneVariants, type MatchReason } from "@empleado/agent";
-import { appointments, auditLog, channels, contactAddresses, contacts, conversations, orderItems, orders, reservations, services, staff, tenants, withTenant, type Database, type OrderStatus, type ReservationStatus, type Tx } from "@empleado/db";
+import { appointments, auditLog, channels, contactAddresses, contacts, conversations, orderItems, orders, reservations, services, staff, storeOrderItems, storeOrders, tenants, withTenant, type Database, type OrderStatus, type ReservationStatus, type Tx } from "@empleado/db";
 import { hasModule, modulesFor } from "@empleado/shared";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { listAppointments, type AppointmentView } from "./appointments";
@@ -15,7 +15,7 @@ import { can, fail, type Failure, type PanelContext, type Success } from "./type
  * no cierra las citas, estas cifras salen bajas: de ahi la cola de citas por cerrar.
  *
  * Restaurantes: una "visita" es un pedido ENTREGADO o una reservacion COMPLETADA, y una inasistencia es una reservacion en
- * "no llego". Cada fuente que el negocio no usa aporta cero, asi que las mismas cifras sirven para citas, restaurantes o ambos.
+ * "no llego". Tienda en linea: una "compra" es un pedido de la tienda ya PAGADO (pagado, enviado o entregado); cuenta como visita. Cada fuente que el negocio no usa aporta cero, asi que las mismas cifras sirven para citas, restaurantes o ambos.
  */
 
 /** Dias sin venir para considerar a un cliente "en riesgo" y "perdido". */
@@ -162,6 +162,11 @@ export async function listCustomers(
         (select count(*) from reservations r where r.contact_id = c.id and r.status = 'cancelled')::int as res_cancelled,
         (select count(*) from reservations r where r.contact_id = c.id and r.status in ('confirmed', 'seated') and r.ends_at < ${nowIso}::timestamptz)::int as res_unclosed,
         (select count(*) from reservations r where r.contact_id = c.id and r.status in ('confirmed', 'seated') and r.ends_at >= ${nowIso}::timestamptz)::int as res_upcoming,
+        (select count(*) from store_orders s where s.contact_id = c.id and s.status in ('paid', 'shipped', 'delivered'))::int as shop_done,
+        coalesce((select sum(s.total_cents) from store_orders s where s.contact_id = c.id and s.status in ('paid', 'shipped', 'delivered')), 0)::bigint as shop_spend,
+        (select count(*) from store_orders s where s.contact_id = c.id and s.status = 'cancelled')::int as shop_cancelled,
+        (select count(*) from store_orders s where s.contact_id = c.id and s.status = 'awaiting_payment' and s.created_at >= ${nowIso}::timestamptz - interval '1 day')::int as shop_open,
+        (select max(coalesce(s.paid_at, s.created_at)) from store_orders s where s.contact_id = c.id and s.status in ('paid', 'shipped', 'delivered')) as last_shop,
         (select max(r.starts_at) from reservations r where r.contact_id = c.id and r.status = 'completed') as last_res,
         (select min(r.starts_at) from reservations r where r.contact_id = c.id and r.status in ('confirmed', 'seated') and r.ends_at >= ${nowIso}::timestamptz) as next_res
       from contacts c
@@ -188,13 +193,14 @@ export async function listCustomers(
     const all: CustomerRow[] = raw.map((r) => {
       const ordersDone = num(r.orders_done);
       const resDone = num(r.res_done);
-      const visits = num(r.visits) + ordersDone + resDone;
+      const shopDone = num(r.shop_done);
+      const visits = num(r.visits) + ordersDone + resDone + shopDone;
       const noShows = num(r.no_shows) + num(r.res_no_show);
       const unclosed = num(r.unclosed) + num(r.res_unclosed);
-      const upcoming = num(r.upcoming) + num(r.res_upcoming) + num(r.orders_open);
+      const upcoming = num(r.upcoming) + num(r.res_upcoming) + num(r.orders_open) + num(r.shop_open);
       const latest = (...ds: Array<Date | null>) => ds.reduce<Date | null>((m, d) => (d && (!m || d > m) ? d : m), null);
       const earliest = (...ds: Array<Date | null>) => ds.reduce<Date | null>((m, d) => (d && (!m || d < m) ? d : m), null);
-      const lastVisit = latest(when(r.last_visit), when(r.last_order), when(r.last_res));
+      const lastVisit = latest(when(r.last_visit), when(r.last_order), when(r.last_res), when(r.last_shop));
       const nick = nickOf(r.profile);
       const name = txt(r.display_name);
       return {
@@ -209,13 +215,13 @@ export async function listCustomers(
         frequentNoShow: noShows >= 2,
         visits,
         noShows,
-        cancelled: num(r.cancelled) + num(r.orders_cancelled) + num(r.res_cancelled),
+        cancelled: num(r.cancelled) + num(r.orders_cancelled) + num(r.res_cancelled) + num(r.shop_cancelled),
         unclosed,
         lastVisitAt: lastVisit,
         nextAppointmentAt: earliest(when(r.next_appt), when(r.next_res)),
-        orders: ordersDone,
+        orders: ordersDone + shopDone,
         reservations: resDone,
-        spendCents: num(r.orders_spend),
+        spendCents: num(r.orders_spend) + num(r.shop_spend),
         optedOut: Boolean(r.opted_out_at),
         createdAt: new Date(String(r.created_at)),
       };
@@ -282,6 +288,16 @@ export interface CustomerReservation {
   needsClosing: boolean;
 }
 
+/** Un pedido de la tienda en linea del cliente. `items` ya viene armado: "2 × Camisa · M, 1 × Gorra". */
+export interface CustomerStoreOrder {
+  id: string;
+  number: number;
+  createdAt: Date;
+  status: "awaiting_payment" | "paid" | "shipped" | "delivered" | "cancelled";
+  totalCents: number;
+  items: string;
+}
+
 export interface CustomerStats {
   firstVisitAt: Date | null;
   lastVisitAt: Date | null;
@@ -327,6 +343,8 @@ export interface CustomerDetail {
   appointments: CustomerAppointment[];
   /** Los 50 pedidos y las 50 reservaciones mas recientes (las estadisticas cuentan todos). */
   orders: CustomerOrder[];
+  /** Pedidos de la tienda en linea (modulo tienda). */
+  storeOrders: CustomerStoreOrder[];
   reservations: CustomerReservation[];
   stats: CustomerStats;
   /** Posibles duplicados (mismo nombre o telefono por otra red), para unirlos desde la bandeja. */
@@ -349,7 +367,7 @@ export async function getCustomer(
 
     const [tenant] = await tx.select({ vertical: tenants.vertical, profile: tenants.profile }).from(tenants).where(eq(tenants.id, ctx.tenantId));
     const limits = limitsFor(modulesFor(tenant?.vertical, tenant?.profile?.modules));
-    const [convs, appts, ords, ress, addrs] = await Promise.all([
+    const [convs, appts, ords, ress, addrs, shopOrders] = await Promise.all([
       tx
         .select({ id: conversations.id, channel: channels.type, lastMessageAt: conversations.lastMessageAt })
         .from(conversations)
@@ -366,7 +384,11 @@ export async function getCustomer(
       tx.select().from(orders).where(eq(orders.contactId, c.id)).orderBy(desc(orders.createdAt)),
       tx.select().from(reservations).where(eq(reservations.contactId, c.id)).orderBy(desc(reservations.startsAt)),
       tx.select().from(contactAddresses).where(eq(contactAddresses.contactId, c.id)).orderBy(desc(contactAddresses.isDefault), desc(contactAddresses.lastUsedAt)),
+      tx.select().from(storeOrders).where(eq(storeOrders.contactId, c.id)).orderBy(desc(storeOrders.createdAt)),
     ]);
+    const shopPaid = shopOrders.filter((o) => o.status === "paid" || o.status === "shipped" || o.status === "delivered");
+    const shopLines = shopOrders.length ? await tx.select().from(storeOrderItems).where(inArray(storeOrderItems.orderId, shopOrders.slice(0, 50).map((o) => o.id).concat(shopPaid.map((o) => o.id)))).orderBy(storeOrderItems.sortOrder) : [];
+    const shopItemsText = (orderId: string) => shopLines.filter((l) => l.orderId === orderId).map((l) => `${l.quantity} × ${[l.name, l.variantLabel].filter(Boolean).join(" · ")}`).join(", ");
 
     // Lo que pidio en cada pedido (de todos los entregados para el platillo favorito; de los 50 mas recientes para mostrar).
     const needItems = [...new Set([...ords.slice(0, 50), ...ords.filter((o) => o.status === "delivered")].map((o) => o.id))];
@@ -374,6 +396,7 @@ export async function getCustomer(
     const itemsText = (orderId: string) => lines.filter((l) => l.orderId === orderId).map((l) => `${l.quantity} × ${l.name}`).join(", ");
     const dishes = new Map<string, number>();
     for (const o of ords.filter((x) => x.status === "delivered")) for (const l of lines.filter((x) => x.orderId === o.id)) dishes.set(l.name, (dishes.get(l.name) ?? 0) + l.quantity);
+    for (const o of shopPaid) for (const l of shopLines.filter((x) => x.orderId === o.id)) dishes.set(l.name, (dishes.get(l.name) ?? 0) + l.quantity);
     const topDish = [...dishes].sort((x, y) => y[1] - x[1])[0];
 
     const openOrderStates: OrderStatus[] = ["new", "preparing", "ready", "on_the_way"];
@@ -387,7 +410,7 @@ export async function getCustomer(
       needsClosing: (r.status === "confirmed" || r.status === "seated") && r.endsAt.getTime() < now.getTime(),
     }));
     const deliveredOrders = ords.filter((o) => o.status === "delivered");
-    const openOrders = ords.filter((o) => openOrderStates.includes(o.status) && now.getTime() - o.createdAt.getTime() <= DAY_MS).length;
+    const openOrders = ords.filter((o) => openOrderStates.includes(o.status) && now.getTime() - o.createdAt.getTime() <= DAY_MS).length + shopOrders.filter((o) => o.status === "awaiting_payment" && now.getTime() - o.createdAt.getTime() <= DAY_MS).length;
 
     const history: CustomerAppointment[] = appts.map(({ a, service, price, staff: member }) => ({
       id: a.id,
@@ -409,6 +432,7 @@ export async function getCustomer(
       ...done.map((r) => r.a.startsAt),
       ...deliveredOrders.map((o) => o.deliveredAt ?? o.createdAt),
       ...ress.filter((r) => r.status === "completed").map((r) => r.startsAt),
+      ...shopPaid.map((o) => o.paidAt ?? o.createdAt),
     ].sort((x, y) => x.getTime() - y.getTime());
     const lastVisit = visitDates.at(-1) ?? null;
 
@@ -423,7 +447,8 @@ export async function getCustomer(
 
     const visits = visitDates.length;
     const noShows = history.filter((h) => h.status === "no_show").length + resHistory.filter((r) => r.status === "no_show").length;
-    const ordersSpend = deliveredOrders.reduce((sum, o) => sum + o.totalCents, 0);
+    const ordersSpend = deliveredOrders.reduce((sum, o) => sum + o.totalCents, 0) + shopPaid.reduce((sum, o) => sum + o.totalCents, 0);
+    const purchases = deliveredOrders.length + shopPaid.length;
     const profile = (c.profile ?? {}) as Record<string, unknown>;
     const rel = await contactRelations(tx, c.id, now);
 
@@ -452,13 +477,14 @@ export async function getCustomer(
       })),
       appointments: history,
       orders: ords.slice(0, 50).map((o) => ({ id: o.id, number: o.number, createdAt: o.createdAt, status: o.status, mode: o.mode, channel: o.channel, totalCents: o.totalCents, items: itemsText(o.id) })),
+      storeOrders: shopOrders.slice(0, 50).map((o) => ({ id: o.id, number: o.number, createdAt: o.createdAt, status: o.status, totalCents: o.totalCents, items: shopItemsText(o.id) })),
       reservations: resHistory.slice(0, 50),
       stats: {
         firstVisitAt: visitDates[0] ?? null,
         lastVisitAt: lastVisit,
         visits,
         noShows,
-        cancelled: history.filter((h) => h.status === "cancelled").length + ords.filter((o) => o.status === "cancelled").length + resHistory.filter((r) => r.status === "cancelled").length,
+        cancelled: history.filter((h) => h.status === "cancelled").length + ords.filter((o) => o.status === "cancelled").length + shopOrders.filter((o) => o.status === "cancelled").length + resHistory.filter((r) => r.status === "cancelled").length,
         upcoming,
         unclosed,
         avgDaysBetweenVisits: avg,
@@ -467,9 +493,9 @@ export async function getCustomer(
         estimatedSpendCents: done.reduce((s, r) => s + (r.price ?? 0), 0),
         currency: done[0]?.currency ?? appts[0]?.currency ?? "MXN",
         returned: visits >= 2,
-        orders: deliveredOrders.length,
+        orders: purchases,
         spendCents: ordersSpend,
-        avgTicketCents: deliveredOrders.length > 0 ? Math.round(ordersSpend / deliveredOrders.length) : null,
+        avgTicketCents: purchases > 0 ? Math.round(ordersSpend / purchases) : null,
         topDish: topDish ? { name: topDish[0], count: topDish[1] } : null,
         reservationsDone: ress.filter((r) => r.status === "completed").length,
       },

@@ -4,6 +4,7 @@ import {
   operatorSetComped,
   operatorSetTenantStatus,
   operatorSetVertical,
+  operatorSetVoiceAddon,
   type Database,
   type OperatorTenantRow,
 } from "@empleado/db";
@@ -47,6 +48,15 @@ export async function operatorChangeVertical(
   // Si el giro nuevo es de restaurante y su menu esta vacio, arranca con el menu de ejemplo (si ya hay menu, no se toca).
   const starter = previous !== vertical ? await applyStarterMenu(db, tenantId, vertical).catch(() => null) : null;
   return { ok: true, previous, changed: previous !== vertical, starterApplied: starter?.applied === true, privacyChanged: dataCollectionFor(previous) !== dataCollectionFor(vertical) };
+}
+
+/** Habilita o deshabilita las llamadas de un negocio (complemento del sistema). Al quitarlas se apaga tambien su agente de voz. */
+export async function operatorChangeVoiceAddon(db: Database, userId: string, tenantId: string, on: unknown): Promise<Success<{ changed: boolean }> | Failure<OperatorError>> {
+  if (typeof on !== "boolean") return fail("invalid");
+  if (!(await isOperator(db, userId))) return fail("forbidden");
+  const previous = await operatorSetVoiceAddon(db, userId, tenantId, on);
+  if (previous === null) return fail("not_found");
+  return { ok: true, changed: previous !== on };
 }
 
 export async function operatorChangeComped(db: Database, userId: string, tenantId: string, on: boolean): Promise<Success | Failure<OperatorError>> {

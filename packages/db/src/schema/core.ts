@@ -54,6 +54,8 @@ export interface TenantProfile {
   humanResumeHours?: number;
   /** Modulos encendidos a ESTE negocio (anula los de su giro). Ver modulesFor en @empleado/shared. */
   modules?: string[];
+  /** Complemento «Llamadas» (agente de voz): lo habilita o quita el operador de la plataforma. Ver hasVoiceAddon en @empleado/shared. */
+  voice?: boolean;
   depositPolicy?: string;
   /** Giros de restaurante: el menu de ejemplo con el que arranco y si el dueno ya lo reviso (ver packages/inbox/src/starter.ts). */
   starterMenu?: { template: string; reviewed: boolean };

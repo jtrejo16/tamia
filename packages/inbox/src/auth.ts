@@ -7,7 +7,7 @@ import {
   withUser,
   type Database,
 } from "@empleado/db";
-import { modulesFor, verifyAgainstDummy, verifyPassword, type SessionRole } from "@empleado/shared";
+import { hasVoiceAddon, modulesFor, VOICE_ADDON, verifyAgainstDummy, verifyPassword, type SessionRole } from "@empleado/shared";
 import { and, eq } from "drizzle-orm";
 
 export interface Login {
@@ -128,7 +128,7 @@ export async function getSessionState(
       email: user.email,
       tenantName: tenant.name,
       timezone: tenant.timezone,
-      modules: modulesFor(tenant.vertical, tenant.profile?.modules),
+      modules: [...modulesFor(tenant.vertical, tenant.profile?.modules), ...(hasVoiceAddon(tenant.profile) ? [VOICE_ADDON] : [])],
       mustChangePassword: user.mustChange,
     };
   });

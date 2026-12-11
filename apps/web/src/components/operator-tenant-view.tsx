@@ -384,8 +384,19 @@ Se cambian las instrucciones del asistente. Los servicios, las preguntas frecuen
           )}
         </Card>
 
-        <Card title="Llamadas (asistente telefónico)" hint="Agente de voz en Retell."
-          action={<Button variant="secondary" className="px-3 py-1.5" loading={busy === "voice"} disabled={!d.voice.retellConfigured} onClick={() => act("voice", "/api/operator/support/voice-sync", {}, "Agente sincronizado con Retell ✓")}>Sincronizar con Retell</Button>}>
+        <Card title="Llamadas (asistente telefónico)" hint="Complemento del sistema: el cliente solo ve el menú de llamadas si lo habilitas aquí."
+          action={d.voice.available ? <Button variant="secondary" className="px-3 py-1.5" loading={busy === "voice"} disabled={!d.voice.retellConfigured} onClick={() => act("voice", "/api/operator/support/voice-sync", {}, "Agente sincronizado con Retell ✓")}>Sincronizar con Retell</Button> : undefined}>
+          <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 px-3 py-2">
+            <span className="text-sm font-medium text-slate-700">Complemento de llamadas: {d.voice.available ? "habilitado" : "deshabilitado"}</span>
+            <Button
+              variant={d.voice.available ? "ghost" : "primary"}
+              className="px-3 py-1.5"
+              loading={busy === "voice-addon"}
+              onClick={() => act("voice-addon", "/api/operator/voice-addon", { on: !d.voice.available }, d.voice.available ? "Llamadas deshabilitadas: el cliente ya no las ve y su asistente telefónico se apagó." : "Llamadas habilitadas ✓ El cliente ya las ve en su panel.", d.voice.available ? `¿Deshabilitar las llamadas de ${c.name}? Dejarán de contestarse y su menú de llamadas desaparece.` : undefined)}
+            >
+              {d.voice.available ? "Deshabilitar" : "Habilitar"}
+            </Button>
+          </div>
           <Row label="Activado" value={<OnOff ok={d.voice.enabled} on="Sí" off="No" />} />
           <Row label="Sincronizado" value={<OnOff ok={d.voice.synced} on="Sí" off="No" />} />
           <Row label="Número" value={d.voice.phoneNumber || "—"} />

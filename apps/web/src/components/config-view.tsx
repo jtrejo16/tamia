@@ -162,7 +162,7 @@ export function ConfigView() {
         {!editable && <Alert tone="amber">Solo el dueño puede cambiar la configuración. Tú puedes consultarla.</Alert>}
 
         <div className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-visible">
-          {TABS.filter((t) => (!t.ownerOnly || editable) && (!CITAS_TABS.has(t.id) || panel.modules.includes("citas")) && (!TIENDA_TABS.has(t.id) || panel.modules.includes("tienda"))).map((t) => (
+          {TABS.filter((t) => (!t.ownerOnly || editable) && (!CITAS_TABS.has(t.id) || panel.modules.includes("citas")) && (!TIENDA_TABS.has(t.id) || panel.modules.includes("tienda")) && (t.id !== "llamadas" || panel.modules.includes("llamadas"))).map((t) => (
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
@@ -635,6 +635,8 @@ function WindowsEditor({ windows, onChange, disabled }: { windows: Window[]; onC
 function HoursTab({ config, editable, reload }: TabProps) {
   const panel = usePanel();
   const citas = panel.modules.includes("citas");
+  /** Tienda en línea (sin restaurante ni citas): el horario es de atención, sin pedidos de comida ni reservaciones. */
+  const tienda = panel.modules.includes("tienda") && !citas && !panel.modules.includes("restaurante");
   const saver = useSaver(reload);
   const [scope, setScope] = useState<string>("business");
   const staffId = scope === "business" ? null : scope;
@@ -653,11 +655,13 @@ function HoursTab({ config, editable, reload }: TabProps) {
   return (
     <div className="space-y-4">
       <Card
-        title={citas ? "Horario de citas" : "Horario de apertura"}
+        title={citas ? "Horario de citas" : tienda ? "Horario de atención" : "Horario de apertura"}
         hint={
           citas
             ? "Cuándo se pueden agendar citas. El asistente solo ofrece horarios dentro de este horario."
-            : "Los días y horas en que abre el restaurante. El asistente solo toma pedidos y reservaciones dentro de este horario y lo usa para contestar «¿hasta qué hora abren?». Si cierras después de la medianoche, pon la hora del día siguiente: de 18:00 a 02:00 es un turno que termina a las 2 de la mañana."
+            : tienda
+              ? "Los días y horas en que atiende tu tienda. El asistente lo usa para contestar «¿hasta qué hora atienden?». Si cierras después de la medianoche, pon la hora del día siguiente: de 18:00 a 02:00 es un turno que termina a las 2 de la mañana."
+              : "Los días y horas en que abre el restaurante. El asistente solo toma pedidos y reservaciones dentro de este horario y lo usa para contestar «¿hasta qué hora abren?». Si cierras después de la medianoche, pon la hora del día siguiente: de 18:00 a 02:00 es un turno que termina a las 2 de la mañana."
         }
       >
         {citas && (
@@ -685,7 +689,7 @@ function HoursTab({ config, editable, reload }: TabProps) {
         )}
       </Card>
 
-      <Card title={citas ? "Días libres y festivos" : "Días de cierre"} hint={citas ? "No se ofrecen citas esos días." : "Días en que el restaurante no abre (festivos, vacaciones): esos días no se toman pedidos ni reservaciones."}>
+      <Card title={citas ? "Días libres y festivos" : "Días de cierre"} hint={citas ? "No se ofrecen citas esos días." : tienda ? "Días en que la tienda no atiende (festivos, vacaciones). El asistente lo tiene en cuenta cuando le preguntan por el horario." : "Días en que el restaurante no abre (festivos, vacaciones): esos días no se toman pedidos ni reservaciones."}>
         <ul className="divide-y divide-slate-100">
           {config.holidays.length === 0 && <li className="py-2 text-sm text-slate-500">No hay días libres próximos.</li>}
           {config.holidays.map((h) => (

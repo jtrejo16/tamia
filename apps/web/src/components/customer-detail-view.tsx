@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { api, makeFormatters, usePolling } from "@/lib/client";
 import type { Serialized } from "@/lib/types";
-import { APPOINTMENT_STATUS, ChannelBadges, ORDER_STATUS, RESERVATION_STATUS, SegmentBadge, dateFormatter, money, prettyPhone } from "./customer-ui";
+import { APPOINTMENT_STATUS, ChannelBadges, ORDER_STATUS, RESERVATION_STATUS, STORE_ORDER_STATUS, SegmentBadge, dateFormatter, money, prettyPhone } from "./customer-ui";
 import { NewAppointmentDialog } from "./new-appointment-dialog";
 import { canAct, usePanel } from "./panel-context";
 import { Alert, Avatar, Badge, Button, Spinner, cx } from "./ui";
@@ -51,6 +51,8 @@ export function CustomerDetailView({ id }: { id: string }) {
   const hasRestaurant = panel.modules.includes("restaurante");
   /** Restaurante sin agenda de citas: el resumen habla de pedidos y reservaciones. */
   const restaurant = hasRestaurant && !hasCitas;
+  /** Tienda en línea sin citas ni restaurante: el resumen habla de compras. */
+  const shop = panel.modules.includes("tienda") && !hasCitas && !hasRestaurant;
 
   async function mark(apptId: string, status: "done" | "no_show") {
     setBusy(apptId);
@@ -110,9 +112,9 @@ export function CustomerDetailView({ id }: { id: string }) {
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-xl font-semibold text-slate-900">{c.name}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              <SegmentBadge segment={c.segment} restaurant={restaurant} />
+              <SegmentBadge segment={c.segment} restaurant={restaurant} shop={shop} />
               <ChannelBadges channels={c.channels} />
-              {c.frequentNoShow && <Badge tone="rose">{restaurant ? "No llega seguido" : "Falla seguido"} ({s.noShows})</Badge>}
+              {c.frequentNoShow && !shop && <Badge tone="rose">{restaurant ? "No llega seguido" : "Falla seguido"} ({s.noShows})</Badge>}
               {c.optedOut && <Badge tone="slate">No contactar</Badge>}
               <span className="text-xs text-slate-400">Cliente desde {date(c.createdAt)}</span>
             </div>
@@ -134,7 +136,25 @@ export function CustomerDetailView({ id }: { id: string }) {
         {newAppt && <NewAppointmentDialog contact={{ id: c.id, name: c.name }} onClose={() => setNewAppt(false)} onCreated={() => void res.reload()} />}
         {error && <Alert>{error}</Alert>}
 
-        {restaurant ? (
+        {shop ? (
+          <Card title="Resumen" hint="Cuenta como compra cada pedido de la tienda ya pagado.">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
+              <Fact label="Compras" value={s.orders} hint="Pedidos pagados (incluye los enviados y entregados)." />
+              <Fact label="Gastado" value={s.spendCents > 0 ? money(s.spendCents, s.currency) : "—"} hint="Suma de sus pedidos pagados." />
+              <Fact label="Ticket promedio" value={s.avgTicketCents !== null ? money(s.avgTicketCents, s.currency) : "—"} hint="Lo que gasta en promedio por compra." />
+              <Fact label="¿Ha vuelto a comprar?" value={s.returned ? "Sí" : s.visits === 1 ? "Aún no" : "—"} hint="Ha vuelto cuando tiene 2 o más compras." />
+              <Fact label="Primera compra" value={date(s.firstVisitAt)} />
+              <Fact label="Última compra" value={s.lastVisitAt ? `${date(s.lastVisitAt)}` : "—"} hint={s.daysSinceLastVisit !== null ? `Hace ${s.daysSinceLastVisit} días` : undefined} />
+              <Fact label="Compra cada" value={s.avgDaysBetweenVisits !== null ? `~${s.avgDaysBetweenVisits} días` : "—"} hint="Promedio entre sus compras. Necesita 2 o más." />
+              <Fact label="Por pagar" value={s.upcoming > 0 ? `${s.upcoming}` : "Nada"} hint="Pedidos con liga de pago que aún no paga." />
+              <Fact label="Canceló" value={s.cancelled} hint="Pedidos cancelados." />
+              <Fact label="Producto favorito" value={s.topDish ? `${s.topDish.name} (${s.topDish.count})` : "—"} hint="El que más ha comprado." />
+            </div>
+            {s.daysSinceLastVisit !== null && (c.segment === "en_riesgo" || c.segment === "perdido") && (
+              <Alert tone="amber">Hace {s.daysSinceLastVisit} días que no compra y no tiene pedidos por pagar. Puede ser buen momento para escribirle.</Alert>
+            )}
+          </Card>
+        ) : restaurant ? (
           <Card title="Resumen" hint="Cuenta como visita cada pedido entregado y cada reservación completada.">
             <div className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
               <Fact label="Pedidos" value={s.orders} hint="Pedidos entregados." />
@@ -182,6 +202,33 @@ export function CustomerDetailView({ id }: { id: string }) {
           </div>
 
           <div className="space-y-4 lg:col-span-3">
+            {shop && (
+              <Card title="Historial de compras" hint={c.storeOrders.length === 0 ? undefined : `${s.orders} pagadas · ${c.storeOrders.length >= 50 ? "se muestran los 50 más recientes" : `${c.storeOrders.length} en total`}`}>
+                {c.storeOrders.length === 0 ? (
+                  <p className="text-sm text-slate-500">Todavía no ha hecho pedidos.</p>
+                ) : (
+                  <ul className="divide-y divide-slate-100">
+                    {c.storeOrders.map((o) => {
+                      const st = STORE_ORDER_STATUS[o.status] ?? { text: o.status, tone: "slate" as const };
+                      return (
+                        <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5">
+                          <div className="w-28 shrink-0">
+                            <p className="text-sm font-medium text-slate-900">{date(o.createdAt)}</p>
+                            <p className="text-xs tabular-nums text-slate-400">{fmt.time(o.createdAt)}</p>
+                          </div>
+                          <div className="min-w-0 flex-1 basis-40">
+                            <p className="truncate text-sm text-slate-800">#{o.number} · {o.items || "—"}</p>
+                            <p className="truncate text-xs text-slate-500">{money(o.totalCents, s.currency)}</p>
+                          </div>
+                          <Badge tone={st.tone}>{st.text}</Badge>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </Card>
+            )}
+
             {hasRestaurant && (
               <Card title="Historial de pedidos" hint={c.orders.length === 0 ? undefined : `${s.orders} entregados · ${c.orders.length >= 50 ? "se muestran los 50 más recientes" : `${c.orders.length} en total`}`}>
                 {c.orders.length === 0 ? (

@@ -38,7 +38,7 @@ async function voiceRestaurant(opts: { allowOrders: boolean; allowReservations?:
   worlds.push(w);
   const db = dbs.owner.db;
   await db.insert(subscriptions).values({ tenantId: w.tenantId, status: "comped" });
-  await db.update(tenants).set({ profile: { cancellationNoticeHours: 12, modules: opts.modules ?? ["restaurante"] } }).where(eq(tenants.id, w.tenantId));
+  await db.update(tenants).set({ profile: { cancellationNoticeHours: 12, voice: true, modules: opts.modules ?? ["restaurante"] } }).where(eq(tenants.id, w.tenantId));
   await db.update(contacts).set({ phoneE164: PHONE, displayName: "Laura" }).where(eq(contacts.id, w.contactId));
   const [cat] = await db.insert(menuCategories).values({ tenantId: w.tenantId, name: "Tacos" }).returning();
   const [pastor] = await db.insert(menuItems).values({ tenantId: w.tenantId, categoryId: cat!.id, name: "Pastor", priceCents: 1800 }).returning();
