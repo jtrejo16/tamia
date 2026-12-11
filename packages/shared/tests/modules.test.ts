@@ -5,8 +5,9 @@ describe("modulos de un negocio", () => {
   it("un giro sin modulos propios (o desconocido, o sin giro) conserva el de citas: los negocios actuales no cambian", () => {
     for (const v of ["dental", "salud", "belleza", "generico", "giro-que-no-existe", "", null, undefined]) expect(modulesFor(v)).toEqual(["citas"]);
     expect(DEFAULT_MODULES).toEqual(["citas"]);
-    // Los giros de restaurante son los unicos con modulos propios.
-    expect(VERTICAL_MODULES).toEqual({ taqueria: ["restaurante"], pizzeria: ["restaurante"], restaurante: ["restaurante"] });
+    // Los giros de restaurante y la tienda en linea son los unicos con modulos propios.
+    expect(VERTICAL_MODULES).toEqual({ taqueria: ["restaurante"], pizzeria: ["restaurante"], restaurante: ["restaurante"], tienda: ["tienda"] });
+    expect(modulesFor("tienda")).toEqual(["tienda"]);
   });
 
   it("taqueria, pizzeria y restaurante arrancan con el modulo de restaurante (sin citas); profile.modules sigue mandando", () => {

@@ -1,5 +1,5 @@
 import { WhatsAppApiError } from "@empleado/channels";
-import { channels, messages } from "@empleado/db";
+import { channels, messages, storeProductImages, storeProducts } from "@empleado/db";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { noLock } from "../src/lock";
@@ -80,6 +80,25 @@ describe("procesador de envios", () => {
     // El trabajo del texto, que llega despues, ya no encuentra nada que enviar.
     expect(await process({ tenantId: w.tenantId, messageId: text.id })).toMatchObject({ status: "skipped" });
     expect(sender.calls).toHaveLength(2);
+  });
+
+  it("una foto del catalogo se lee de la base y se envia con su pie de foto", async () => {
+    const { w, sender, process, get } = await setup();
+    const [p] = await dbs.owner.db.insert(storeProducts).values({ tenantId: w.tenantId, name: "Gorra", priceCents: 25000 }).returning();
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const [img] = await dbs.owner.db
+      .insert(storeProductImages)
+      .values({ tenantId: w.tenantId, productId: p!.id, mimeType: "image/png", data: png, bytes: 70 })
+      .returning();
+    const m = await queueMessage(dbs.owner, w, { type: "image", body: JSON.stringify({ type: "image", imageId: img!.id, caption: "Gorra · $250" }) });
+    await process({ tenantId: w.tenantId, messageId: m.id });
+    expect(sender.calls[0]).toMatchObject({ kind: "image", to: w.waId, image: { bytes: 70, mimeType: "image/png", caption: "Gorra · $250" } });
+    expect((await get(m.id)).status).toBe("sent");
+
+    // Si la foto se borro del catalogo antes de enviarse, el mensaje falla sin reintentar.
+    const gone = await queueMessage(dbs.owner, w, { type: "image", body: JSON.stringify({ type: "image", imageId: "00000000-0000-4000-8000-000000000000" }) });
+    await process({ tenantId: w.tenantId, messageId: gone.id });
+    expect((await get(gone.id)).error).toMatch(/^foto_no_encontrada/);
   });
 
   it("una ubicacion sin coordenadas se manda como texto con direccion y mapa", async () => {

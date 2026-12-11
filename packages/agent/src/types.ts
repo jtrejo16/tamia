@@ -30,7 +30,13 @@ export interface LocationAttachment {
   longitude?: number;
   mapsUrl?: string;
 }
-export type Attachment = LocationAttachment;
+/** Foto de un producto del catalogo: el enviador la lee de la base y la sube al canal. */
+export interface ImageAttachment {
+  type: "image";
+  imageId: string;
+  caption?: string;
+}
+export type Attachment = LocationAttachment | ImageAttachment;
 
 /** Todo lo que una herramienta necesita para actuar en nombre de UN cliente de UN negocio. */
 export interface TurnContext {

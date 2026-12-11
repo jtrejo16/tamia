@@ -86,11 +86,12 @@ export class FakeLLM implements LLMProvider {
 }
 
 export interface SentCall {
-  kind: "text" | "location" | "template";
+  kind: "text" | "location" | "template" | "image";
   to: string;
   body?: string;
   location?: { latitude: number; longitude: number; name?: string; address?: string };
   template?: { name: string; language: string; bodyParams: string[]; buttonPayloads?: string[] };
+  image?: { bytes: number; mimeType: string; caption?: string };
 }
 
 export class FakeSender implements Sender {
@@ -106,6 +107,11 @@ export class FakeSender implements Sender {
   async sendTemplate(to: string, template: NonNullable<SentCall["template"]>) {
     this.beforeSend();
     this.calls.push({ kind: "template", to, template });
+    return { wamid: `wamid.OUT${++this.n}-${randomUUID().slice(0, 6)}` };
+  }
+  async sendImage(to: string, image: { data: Uint8Array; mimeType: string; caption?: string }) {
+    this.beforeSend();
+    this.calls.push({ kind: "image", to, image: { bytes: image.data.byteLength, mimeType: image.mimeType, caption: image.caption } });
     return { wamid: `wamid.OUT${++this.n}-${randomUUID().slice(0, 6)}` };
   }
   async sendLocation(to: string, location: SentCall["location"] & object) {
@@ -262,7 +268,7 @@ export async function dropWorld(owner: DbHandle, w: World): Promise<void> {
 export async function queueMessage(
   owner: DbHandle,
   w: World,
-  m: { type?: "text" | "location" | "template"; body: string; createdAt?: Date },
+  m: { type?: "text" | "location" | "template" | "image"; body: string; createdAt?: Date },
 ) {
   const [row] = await owner.db
     .insert(messages)

@@ -14,6 +14,7 @@ export const VERTICALS = [
   { id: "pizzeria", label: "Pizzería" },
   { id: "restaurante", label: "Restaurante, fonda o cafetería" },
   { id: "profesional", label: "Despacho o servicios profesionales" },
+  { id: "tienda", label: "Tienda en línea o ventas por WhatsApp" },
   { id: "generico", label: "Otro tipo de negocio" },
 ] as const;
 

@@ -91,6 +91,14 @@ function viewText(m: Pick<typeof messages.$inferSelect, "direction" | "type" | "
       return "📍 Ubicación";
     }
   }
+  if (m.type === "image" && m.direction === "out") {
+    try {
+      const p = JSON.parse(m.body ?? "{}") as { caption?: string };
+      return `📷 Foto: ${p.caption ?? "producto"}`;
+    } catch {
+      return "📷 Foto";
+    }
+  }
   return messageText(m) || (m.type === "template" ? "[Plantilla]" : "");
 }
 

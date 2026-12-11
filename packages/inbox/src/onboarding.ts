@@ -1,4 +1,4 @@
-import { businessHours, channels, deliveryZones, menuItems, notificationSettings, restaurantSettings, services, staff, tenants, withTenant, type Database } from "@empleado/db";
+import { businessHours, channels, deliveryZones, menuItems, notificationSettings, restaurantSettings, services, staff, storeProductImages, storeProducts, tenants, withTenant, type Database } from "@empleado/db";
 import { hasModule, modulesFor } from "@empleado/shared";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import type { PanelContext } from "./types";
@@ -74,6 +74,17 @@ export async function getOnboarding(db: Database, ctx: PanelContext): Promise<On
         { id: "orders", label: "Revisa tus ajustes de pedidos", hint: "Tiempo de preparación, pedido mínimo y formas de pago.", done: settingsN > 0, optional: false, href: "/pedidos" },
         { id: "delivery", label: "Entrega a domicilio", hint: "Si repartes, da de alta tus zonas y el costo de envío.", done: Boolean(rs?.delivery) && zonesN > 0, optional: true, href: "/pedidos" },
         { id: "reservations", label: "Reservaciones de mesa", hint: "Si aceptas reservaciones, define tu aforo y tus reglas.", done: Boolean(rs?.reservations), optional: true, href: "/reservaciones" },
+      );
+    }
+
+    if (hasModule(modules, "tienda")) {
+      const [productsN, imagesN] = await Promise.all([
+        count(tx.select({ n: sql<number>`count(*)::int` }).from(storeProducts)),
+        count(tx.select({ n: sql<number>`count(*)::int` }).from(storeProductImages)),
+      ]);
+      steps.push(
+        { id: "catalog", label: "Carga tu catálogo", hint: "Tus productos con precio, tallas o colores y las piezas que tienes.", done: productsN > 0, optional: false, href: "/catalogo" },
+        { id: "catalog_photos", label: "Sube fotos de tus productos", hint: "El asistente las manda cuando el cliente pide verlas.", done: imagesN > 0, optional: true, href: "/catalogo" },
       );
     }
 

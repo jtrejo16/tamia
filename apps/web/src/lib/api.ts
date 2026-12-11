@@ -9,6 +9,9 @@ const MESSAGES: Record<string, string> = {
   forbidden: "Tu rol no permite esta acción.",
   invalid_logo: "El logo debe ser una imagen PNG, JPG o WebP.",
   logo_too_large: "La imagen es demasiado pesada. Prueba con una más pequeña.",
+  invalid_image: "La foto debe ser una imagen JPG o PNG.",
+  image_too_large: "La foto es demasiado pesada. Prueba con una más pequeña.",
+  too_many_images: "Este producto ya tiene el máximo de 6 fotos. Borra una para subir otra.",
   not_found: "No se encontró. Puede que ya no exista.",
   conversation_closed: "La conversación está cerrada.",
   not_in_control: "Primero toma el control de la conversación para poder responder.",
@@ -134,6 +137,9 @@ const STATUS: Record<string, number> = {
   duplicate: 409,
   invalid_logo: 400,
   logo_too_large: 413,
+  invalid_image: 400,
+  image_too_large: 413,
+  too_many_images: 409,
 };
 
 export function failure(error: string, extra: Record<string, unknown> = {}): NextResponse {

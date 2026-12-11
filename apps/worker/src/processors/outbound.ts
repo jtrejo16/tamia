@@ -5,6 +5,7 @@ import {
   contactIdentities,
   contacts,
   conversations,
+  loadProductImageData,
   messages,
   withTenant,
   type Contact,
@@ -28,6 +29,7 @@ export interface Sender {
     to: string,
     template: { name: string; language: string; bodyParams: string[]; buttonPayloads?: string[] },
   ): Promise<{ wamid: string }>;
+  sendImage(to: string, image: { data: Uint8Array; mimeType: string; caption?: string }): Promise<{ wamid: string }>;
 }
 
 export interface OutboundDeps {
@@ -131,6 +133,20 @@ export function createOutboundProcessor(deps: OutboundDeps) {
           const text = [loc.name, loc.address, loc.mapsUrl].filter(Boolean).join("\n");
           wamid = (await sender.sendText(to, text || "Nuestra ubicación")).wamid;
         }
+      } else if (m.type === "image") {
+        // Foto del catalogo: el mensaje guarda el id de la foto; el contenido se lee aqui, dentro del negocio.
+        let ref: { imageId?: string; caption?: string } = {};
+        try {
+          ref = JSON.parse(m.body ?? "{}");
+        } catch {
+          /* se trata abajo */
+        }
+        const image = ref.imageId ? await withTenant(deps.db, { tenantId }, (tx) => loadProductImageData(tx, ref.imageId!)) : null;
+        if (!image) {
+          await mark(tenantId, m.id, { status: "failed", error: "foto_no_encontrada: la foto ya no está en el catálogo" });
+          return "failed";
+        }
+        wamid = (await sender.sendImage(to, { data: image.data, mimeType: image.mimeType, caption: ref.caption })).wamid;
       } else if (m.type === "template") {
         const tpl = decodeTemplateMessage(m.body);
         if (!tpl) {

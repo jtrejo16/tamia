@@ -159,13 +159,25 @@ function TurnDetails({ turn }: { turn: Turn }) {
   if (turn.action === "draft") flags.push({ tone: "amber", text: "Modo copiloto: esto sería un borrador que aprobarías en Aprobaciones" });
   if (turn.escalated) flags.push({ tone: "rose", text: "Escalado a una persona" });
   if (turn.failure) flags.push({ tone: "rose", text: `Fallo: ${turn.failure}` });
-  if (turn.attachments.length > 0) flags.push({ tone: "sky", text: "Enviaría la ubicación del negocio" });
+  if (turn.attachments.some((a) => a.type === "location")) flags.push({ tone: "sky", text: "Enviaría la ubicación del negocio" });
+  const photos = turn.attachments.flatMap((a) => (a.type === "image" ? [a] : []));
 
   return (
     <div className="mt-1.5 space-y-1.5 px-1">
       {flags.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {flags.map((f) => <Badge key={f.text} tone={f.tone}>{f.text}</Badge>)}
+        </div>
+      )}
+      {photos.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {photos.map((p) => (
+            <figure key={p.imageId} className="w-28 overflow-hidden rounded-lg bg-white ring-1 ring-slate-200">
+              {/* eslint-disable-next-line @next/next/no-img-element -- foto del catalogo servida por la API del panel */}
+              <img src={`/api/catalog/image/${p.imageId}`} alt={p.caption ?? "Foto del producto"} className="aspect-square w-full object-cover" />
+              {p.caption && <figcaption className="truncate px-1.5 py-1 text-[11px] text-slate-600">{p.caption}</figcaption>}
+            </figure>
+          ))}
         </div>
       )}
       {turn.proposedActions.length > 0 && (

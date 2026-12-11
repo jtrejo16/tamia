@@ -26,6 +26,15 @@ export function messageText(m: Pick<Message, "type" | "body" | "transcript">): s
       /* no era JSON: se usa tal cual */
     }
   }
+  if (m.type === "image" && m.body?.startsWith("{")) {
+    // Foto del catalogo que mando el asistente: el cuerpo guarda JSON con el pie de foto.
+    try {
+      const parsed = JSON.parse(m.body) as { type?: string; caption?: string };
+      if (parsed.type === "image") return `[Foto enviada: ${parsed.caption ?? "producto"}]`;
+    } catch {
+      /* no era JSON */
+    }
+  }
   if (m.body) return m.body;
   switch (m.type) {
     case "image":

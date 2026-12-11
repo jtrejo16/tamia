@@ -73,6 +73,45 @@ export class WhatsAppClient {
   }
 
   /**
+   * Envia una foto: primero la sube a WhatsApp (POST /{phone_number_id}/media) y luego la manda por su id.
+   * Asi no hace falta una URL publica. WhatsApp acepta JPEG y PNG de hasta 5 MB.
+   */
+  async sendImage(to: string, image: { data: Uint8Array; mimeType: string; caption?: string }): Promise<{ wamid: string }> {
+    const mediaId = await this.uploadMedia(image.data, image.mimeType);
+    return this.send({ to, type: "image", image: { id: mediaId, ...(image.caption ? { caption: image.caption.slice(0, 1024) } : {}) } });
+  }
+
+  /** Sube un archivo a WhatsApp y devuelve su id (vale 30 dias). */
+  async uploadMedia(data: Uint8Array, mimeType: string): Promise<string> {
+    const form = new FormData();
+    form.append("messaging_product", "whatsapp");
+    form.append("type", mimeType);
+    form.append("file", new Blob([new Uint8Array(data)], { type: mimeType }), mimeType === "image/png" ? "foto.png" : "foto.jpg");
+    let response: Response;
+    try {
+      response = await this.doFetch(`${this.base}/${this.options.phoneNumberId}/media`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${this.options.accessToken}` },
+        body: form,
+        signal: AbortSignal.timeout(this.options.timeoutMs ?? 30_000),
+      });
+    } catch (e) {
+      throw new WhatsAppApiError(`Fallo de red con WhatsApp (${e instanceof Error ? e.name : "error"})`, { kind: "server" });
+    }
+    const json = (await response.json().catch(() => ({}))) as { id?: string; error?: { message?: string; code?: number; error_subcode?: number } };
+    if (!response.ok || json.error || !json.id) {
+      const code = json.error?.code;
+      throw new WhatsAppApiError(`WhatsApp rechazo la foto (HTTP ${response.status}${code ? `, codigo ${code}` : ""}): ${json.error?.message ?? "sin detalle"}`, {
+        status: response.status,
+        code,
+        subcode: json.error?.error_subcode,
+        kind: classifyGraphError(response.status, code),
+      });
+    }
+    return json.id;
+  }
+
+  /**
    * Envia una plantilla aprobada. `bodyParams` llena {{1}}, {{2}}...; `buttonPayloads` son los
    * identificadores de los botones de respuesta rapida, en orden (vuelven en la respuesta).
    */

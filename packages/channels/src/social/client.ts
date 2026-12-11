@@ -78,6 +78,14 @@ export class SocialClient {
     return this.sendText(to, [location.name, location.address, map].filter(Boolean).join("\n"));
   }
 
+  /**
+   * Fotos del catalogo: por ahora se manda el pie de foto como texto (subir archivos a Messenger/Instagram llegara
+   * con la revision de esos canales).
+   */
+  async sendImage(to: string, image: { caption?: string }): Promise<{ wamid: string }> {
+    return this.sendText(to, `📷 ${image.caption ?? "Foto del producto"}`);
+  }
+
   /** Las plantillas son de WhatsApp: aqui no existen. */
   async sendTemplate(): Promise<{ wamid: string }> {
     throw new WhatsAppApiError("Las plantillas solo existen en WhatsApp", { kind: "other" });

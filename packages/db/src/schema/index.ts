@@ -4,3 +4,4 @@ export * from "./scheduling";
 export * from "./knowledge";
 export * from "./restaurant";
 export * from "./platform";
+export * from "./store";

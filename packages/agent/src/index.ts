@@ -6,6 +6,8 @@ export * from "./pack";
 export * from "./modules";
 import "./restaurant"; // registra el modulo de restaurante (herramientas y prompt)
 export { consultMenu } from "./restaurant";
+import "./store"; // registra el modulo de tienda en linea (catalogo y fotos)
+export { consultCatalog } from "./store";
 export * from "./reservations";
 export * from "./policy";
 export * from "./memory";
