@@ -113,7 +113,11 @@ export async function getSessionState(
       .where(and(eq(memberships.userId, session.uid), eq(memberships.tenantId, session.tid)));
     if (!member) return { ok: false as const, reason: "no_membership" as const };
 
-    const [tenant] = await tx.select().from(tenants).where(eq(tenants.id, session.tid));
+    // Columnas explicitas: el logo (imagen) no viaja en cada peticion.
+    const [tenant] = await tx
+      .select({ name: tenants.name, timezone: tenants.timezone, status: tenants.status, vertical: tenants.vertical, profile: tenants.profile })
+      .from(tenants)
+      .where(eq(tenants.id, session.tid));
     if (!tenant) return { ok: false as const, reason: "no_membership" as const };
     if (tenant.status !== "active" && tenant.status !== "pending") return { ok: false as const, reason: "tenant_inactive" as const };
 

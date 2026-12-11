@@ -7,6 +7,8 @@ import { getValidSession } from "./session";
 /** Mensajes en espanol para los codigos de error del dominio. */
 const MESSAGES: Record<string, string> = {
   forbidden: "Tu rol no permite esta acción.",
+  invalid_logo: "El logo debe ser una imagen PNG, JPG o WebP.",
+  logo_too_large: "La imagen es demasiado pesada. Prueba con una más pequeña.",
   not_found: "No se encontró. Puede que ya no exista.",
   conversation_closed: "La conversación está cerrada.",
   not_in_control: "Primero toma el control de la conversación para poder responder.",
@@ -130,6 +132,8 @@ const STATUS: Record<string, number> = {
   module_off: 403,
   sin_cupo: 409,
   duplicate: 409,
+  invalid_logo: 400,
+  logo_too_large: 413,
 };
 
 export function failure(error: string, extra: Record<string, unknown> = {}): NextResponse {

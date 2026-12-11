@@ -7,6 +7,8 @@ export interface PanelInfo {
   userName: string;
   role: "owner" | "agent" | "viewer";
   tenantName: string;
+  /** Logo del negocio (data URL) o null: se muestra en la barra lateral. */
+  logo: string | null;
   timezone: string;
   /** Modulos del negocio (citas, restaurante...): deciden el menu. */
   modules: string[];

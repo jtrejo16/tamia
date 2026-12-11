@@ -253,6 +253,13 @@
       "when": 1796240844208,
       "tag": "0035_reconcile_canceled_checkout",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796949556093,
+      "tag": "0036_tenant_logo",
+      "breakpoints": true
     }
   ]
 }

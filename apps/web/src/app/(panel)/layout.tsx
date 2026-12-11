@@ -1,5 +1,5 @@
 import { isOperator } from "@empleado/db";
-import { getBilling } from "@empleado/inbox";
+import { getAppearance, getBilling } from "@empleado/inbox";
 import { redirect } from "next/navigation";
 import { PanelShell } from "@/components/panel-shell";
 import { accessBanner } from "@/lib/access-banner";
@@ -15,7 +15,12 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   if (state.mustChangePassword) redirect("/cuenta?obligatorio=1");
 
   const db = getDb();
-  const [billing, operator, mode] = await Promise.all([getBilling(db, ctx, getMercadoPago() !== null), isOperator(db, ctx.userId), effectiveLlmMode()]);
+  const [billing, operator, mode, appearance] = await Promise.all([
+    getBilling(db, ctx, getMercadoPago() !== null),
+    isOperator(db, ctx.userId),
+    effectiveLlmMode(),
+    getAppearance(db, ctx),
+  ]);
 
   return (
     <PanelShell
@@ -24,6 +29,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         userName: state.userName ?? state.email,
         role: ctx.role,
         tenantName: state.tenantName,
+        logo: appearance.logo,
         timezone: state.timezone,
         modules: state.modules,
         llmMode: mode,

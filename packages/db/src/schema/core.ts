@@ -73,6 +73,8 @@ export const tenants = pgTable("tenants", {
   profile: jsonb("profile").$type<TenantProfile>().notNull().default({}),
   /** Horario de atencion humana: { "mon": ["09:00","19:00"], ... } */
   humanHours: jsonb("human_hours").$type<Record<string, [string, string] | null>>(),
+  /** Logo del negocio para su panel: imagen pequeña (data URL png/jpeg/webp, ya reducida en el navegador). */
+  logo: text("logo"),
   ...timestamps,
 });
 

@@ -12,9 +12,10 @@ import { VoiceTab } from "./voice-view";
 import { CalendarTab } from "./calendar-view";
 import { UsersTab } from "./users-view";
 import { NotificationsTab, ReviewsTab } from "./features-view";
+import { AppearanceTab } from "./appearance-view";
 
 type Config = Serialized<ConfigSnapshot>;
-type Tab = "negocio" | "asistente" | "servicios" | "equipo" | "horarios" | "conocimiento" | "plantillas" | "whatsapp" | "redes" | "llamadas" | "calendario" | "avisos" | "resenas" | "usuarios";
+type Tab = "negocio" | "asistente" | "servicios" | "equipo" | "horarios" | "conocimiento" | "plantillas" | "whatsapp" | "redes" | "llamadas" | "calendario" | "avisos" | "resenas" | "apariencia" | "usuarios";
 
 const TABS: Array<{ id: Tab; label: string; ownerOnly?: boolean }> = [
   { id: "negocio", label: "Negocio" },
@@ -30,6 +31,7 @@ const TABS: Array<{ id: Tab; label: string; ownerOnly?: boolean }> = [
   { id: "avisos", label: "Avisos" },
   { id: "resenas", label: "Reseñas" },
   { id: "plantillas", label: "Plantillas" },
+  { id: "apariencia", label: "Apariencia" },
   { id: "usuarios", label: "Usuarios", ownerOnly: true },
 ];
 
@@ -148,14 +150,14 @@ export function ConfigView() {
 
   return (
     <div className="scroll-thin h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl space-y-4 p-4 lg:p-6">
+      <div className="mx-auto max-w-5xl space-y-5 p-4 lg:p-8 2xl:max-w-6xl">
         <div>
-          <h1 className="text-lg font-semibold text-slate-900">Configuración</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Configuración</h1>
           <p className="text-sm text-slate-500">Todo lo que el asistente sabe y hace sale de aquí. Los cambios se aplican en cuanto guardas.</p>
         </div>
         {!editable && <Alert tone="amber">Solo el dueño puede cambiar la configuración. Tú puedes consultarla.</Alert>}
 
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        <div className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-visible">
           {TABS.filter((t) => (!t.ownerOnly || editable) && (!CITAS_TABS.has(t.id) || panel.modules.includes("citas"))).map((t) => (
             <button
               key={t.id}
@@ -182,6 +184,8 @@ export function ConfigView() {
           <NotificationsTab editable={editable} />
         ) : tab === "resenas" ? (
           <ReviewsTab editable={editable} />
+        ) : tab === "apariencia" ? (
+          <AppearanceTab editable={editable} />
         ) : tab === "usuarios" && editable ? (
           <UsersTab />
         ) : error && !config ? (

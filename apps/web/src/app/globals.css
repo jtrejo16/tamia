@@ -254,3 +254,53 @@ input {
   outline: 2px solid #8dbbea;
   outline-offset: 3px;
 }
+
+/* ------------------------------------------------------------------ panel del negocio */
+
+/* Barra lateral: noche de la marca, con el brillo azul arriba y una retícula de puntos que se desvanece hacia abajo. */
+.panel-rail {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--color-night);
+  background-image:
+    radial-gradient(120% 45% at 0% 0%, rgb(74 143 206 / 0.38), transparent 64%),
+    radial-gradient(90% 30% at 100% 100%, rgb(74 143 206 / 0.16), transparent 70%);
+}
+.panel-rail::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(rgb(255 255 255 / 0.09) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+  -webkit-mask-image: linear-gradient(to bottom, black, transparent 55%);
+  mask-image: linear-gradient(to bottom, black, transparent 55%);
+  pointer-events: none;
+}
+
+/* Lienzo del contenido: papel claro con un halo azul suave y una trama de puntos que no compite con las tarjetas. */
+.panel-canvas {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--color-paper);
+  background-image:
+    radial-gradient(60% 50% at 100% 0%, rgb(188 215 241 / 0.55), transparent 70%),
+    radial-gradient(45% 40% at 0% 100%, rgb(219 233 248 / 0.7), transparent 72%);
+}
+.panel-canvas::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(rgb(15 47 82 / 0.11) 1px, transparent 1.3px);
+  background-size: 22px 22px;
+  -webkit-mask-image: radial-gradient(80% 70% at 70% 0%, black, transparent 85%);
+  mask-image: radial-gradient(80% 70% at 70% 0%, black, transparent 85%);
+  pointer-events: none;
+}
+
+.panel-rail a:focus-visible,
+.panel-rail button:focus-visible {
+  outline: 2px solid #8dbbea;
+  outline-offset: 2px;
+}
