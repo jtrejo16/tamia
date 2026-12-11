@@ -254,4 +254,41 @@ const ligaDePago = defineModuleTool({
   },
 });
 
-export const STORE_ORDER_TOOLS = [crearPedidoTienda, ligaDePago];
+const ESTADOS: Record<string, string> = {
+  awaiting_payment: "esperando pago",
+  paid: "pagado, el equipo lo está preparando",
+  shipped: "enviado, va en camino",
+  delivered: "entregado",
+  cancelled: "cancelado",
+};
+
+const estadoPedido = defineModuleTool({
+  name: "estado_pedido_tienda",
+  description: "Consulta cómo van los pedidos recientes del cliente: si están pagados, enviados (con paquetería, guía y liga de rastreo) o entregados. Úsala cuando pregunte por su pedido.",
+  mutating: false,
+  schema: z.object({}),
+  async execute(_args, ctx): Promise<ToolResult> {
+    const rows = await withTenant(ctx.db, { tenantId: ctx.tenantId }, (tx) =>
+      tx.select().from(storeOrders).where(eq(storeOrders.contactId, ctx.contactId)).orderBy(desc(storeOrders.createdAt)).limit(3),
+    );
+    if (rows.length === 0) return { error: "sin_pedidos", instruccion: "El cliente no tiene pedidos. Si quiere comprar, ayúdalo a armar uno." };
+    const tz = ctx.tenant.timezone;
+    return {
+      pedidos: rows.map((o) => ({
+        pedido: `#${o.number}`,
+        total: money(o.totalCents),
+        estado: ESTADOS[o.status] ?? o.status,
+        ...(o.status === "awaiting_payment" ? { instruccion: "Aún no paga: si quiere, usa liga_de_pago para mandarle la liga." } : {}),
+        ...(o.paidAt ? { pagado: formatLocal(o.paidAt, tz) } : {}),
+        ...(o.shippedAt ? { enviado: formatLocal(o.shippedAt, tz) } : {}),
+        ...(o.deliveredAt ? { entregado: formatLocal(o.deliveredAt, tz) } : {}),
+        ...(o.carrier ? { paqueteria: o.carrier } : {}),
+        ...(o.trackingNumber ? { guia: o.trackingNumber } : {}),
+        ...(o.trackingUrl ? { rastreo: o.trackingUrl } : {}),
+        ...(o.status === "paid" ? { instruccion: "Todavía no sale: dile que el equipo le avisará por aquí en cuanto lo envíen." } : {}),
+      })),
+    };
+  },
+});
+
+export const STORE_ORDER_TOOLS = [crearPedidoTienda, ligaDePago, estadoPedido];

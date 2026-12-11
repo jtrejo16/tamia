@@ -178,3 +178,15 @@ describe("crear_pedido_tienda", () => {
     expect(items).toHaveLength(1);
   });
 });
+
+describe("estado_pedido_tienda", () => {
+  it("sin pedidos lo dice; con pedido enviado devuelve paquetería, guía y rastreo", async () => {
+    const s = await seed();
+    expect(await call("estado_pedido_tienda", {}, await ctxOf(s.w))).toMatchObject({ error: "sin_pedidos" });
+    const pay = new FakePayments();
+    await order(s, { articulos: [{ variante_id: s.negroM, cantidad: 1 }] }, pay);
+    expect((await call("estado_pedido_tienda", {}, await ctxOf(s.w))).pedidos[0]).toMatchObject({ pedido: "#1", estado: "esperando pago" });
+    await dbs.owner.db.update(storeOrders).set({ status: "shipped", paidAt: NOW, shippedAt: NOW, carrier: "Estafeta", trackingNumber: "ABC123", trackingUrl: "https://rastreo.example/ABC123" }).where(eq(storeOrders.number, 1));
+    expect((await call("estado_pedido_tienda", {}, await ctxOf(s.w))).pedidos[0]).toMatchObject({ estado: "enviado, va en camino", paqueteria: "Estafeta", guia: "ABC123", rastreo: "https://rastreo.example/ABC123" });
+  });
+});

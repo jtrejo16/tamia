@@ -233,3 +233,47 @@ describe("pago rechazado o vencido, y revisión manual", () => {
     expect(await checkStoreOrderPayment(dbs.app.db, deps, w.tenantId, orderId)).toBeNull();
   });
 });
+
+describe("seguimiento del envío", () => {
+  const outs = (w: World) => withTenant(dbs.app.db, { tenantId: w.tenantId }, async (tx) => (await tx.select().from(messages).where(eq(messages.conversationId, w.conversationId))).filter((m) => m.direction === "out"));
+  async function paid() {
+    const a = await seed();
+    const { deps } = mpWith(paidOrder(a.orderId, { user_id: Number(a.accountId) }));
+    await handleStoreOrderNotice(dbs.app.db, deps, { accountId: a.accountId, mpOrderId: "ORD01TEST" });
+    return a;
+  }
+
+  it("marcar enviado guarda la guía, avisa al cliente con paquetería y liga, y solo se hace con pedidos pagados", async () => {
+    const a = await seed();
+    expect(await updateStoreOrder(dbs.app.db, a.w.agent, a.orderId, { action: "mark_shipped" })).toMatchObject({ ok: false, error: "wrong_status" }); // aún sin pagar
+    const b = await paid();
+    expect(await updateStoreOrder(dbs.app.db, b.w.viewer, b.orderId, { action: "mark_shipped" })).toMatchObject({ ok: false, error: "forbidden" });
+    expect(await updateStoreOrder(dbs.app.db, b.w.agent, b.orderId, { action: "mark_shipped", trackingUrl: "no es una liga" })).toMatchObject({ ok: false, error: "invalid" });
+    const r = await updateStoreOrder(dbs.app.db, b.w.agent, b.orderId, { action: "mark_shipped", carrier: "Estafeta", trackingNumber: "ABC123", trackingUrl: "https://rastreo.example/ABC123" });
+    expect(r).toMatchObject({ ok: true });
+    expect(await orderOf(b.w, b.orderId)).toMatchObject({ status: "shipped", carrier: "Estafeta", trackingNumber: "ABC123" });
+    const sent = (await outs(b.w)).map((m) => m.body);
+    expect(sent.some((t) => /va en camino/.test(t!) && /Estafeta/.test(t!) && /ABC123/.test(t!) && /rastreo\.example/.test(t!))).toBe(true);
+  });
+
+  it("corregir la guía de un pedido ya enviado no vuelve a avisar", async () => {
+    const b = await paid();
+    await updateStoreOrder(dbs.app.db, b.w.agent, b.orderId, { action: "mark_shipped" });
+    const before = (await outs(b.w)).length;
+    expect(await updateStoreOrder(dbs.app.db, b.w.agent, b.orderId, { action: "mark_shipped", carrier: "DHL", trackingNumber: "Z9" })).toMatchObject({ ok: true, messageId: null });
+    expect(await orderOf(b.w, b.orderId)).toMatchObject({ status: "shipped", carrier: "DHL", trackingNumber: "Z9" });
+    expect((await outs(b.w)).length).toBe(before);
+  });
+
+  it("marcar entregado avisa al cliente; desde pagado también sirve, y un cancelado no", async () => {
+    const b = await paid();
+    await updateStoreOrder(dbs.app.db, b.w.agent, b.orderId, { action: "mark_shipped" });
+    expect(await updateStoreOrder(dbs.app.db, b.w.agent, b.orderId, { action: "mark_delivered" })).toMatchObject({ ok: true });
+    expect(await orderOf(b.w, b.orderId)).toMatchObject({ status: "delivered" });
+    expect((await outs(b.w)).some((m) => /ya fue entregado/.test(m.body!))).toBe(true);
+    expect(await updateStoreOrder(dbs.app.db, b.w.agent, b.orderId, { action: "mark_shipped" })).toMatchObject({ ok: false, error: "wrong_status" });
+    const c2 = await seed();
+    await updateStoreOrder(dbs.app.db, c2.w.agent, c2.orderId, { action: "cancel" });
+    expect(await updateStoreOrder(dbs.app.db, c2.w.agent, c2.orderId, { action: "mark_delivered" })).toMatchObject({ ok: false, error: "wrong_status" });
+  });
+});

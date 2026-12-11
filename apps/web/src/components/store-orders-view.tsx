@@ -9,12 +9,14 @@ import { canAct, usePanel } from "./panel-context";
 import { Alert, Badge, Button, Spinner, cx } from "./ui";
 
 type Order = Serialized<StoreOrderView>;
-type Filter = "all" | "awaiting_payment" | "paid" | "cancelled";
+type Filter = "all" | "awaiting_payment" | "paid" | "shipped" | "delivered" | "cancelled";
 
 const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: "all", label: "Todos" },
   { id: "awaiting_payment", label: "Esperando pago" },
-  { id: "paid", label: "Pagados" },
+  { id: "paid", label: "Por enviar" },
+  { id: "shipped", label: "Enviados" },
+  { id: "delivered", label: "Entregados" },
   { id: "cancelled", label: "Cancelados" },
 ];
 
@@ -52,6 +54,36 @@ export function StoreOrdersView() {
   const orders = res.data?.orders;
 
   const [notice, setNotice] = useState<string | null>(null);
+  /** Pedido cuyo formulario de envío está abierto, con lo que se lleva escrito. */
+  const [shipping, setShipping] = useState<{ id: string; carrier: string; trackingNumber: string; trackingUrl: string; edit: boolean } | null>(null);
+
+  async function ship(o: Order) {
+    if (!shipping) return;
+    setBusy(o.id);
+    setError(null);
+    setNotice(null);
+    const { carrier, trackingNumber, trackingUrl } = shipping;
+    const r = await api(`/api/store/orders/${o.id}`, { method: "POST", body: { action: "mark_shipped", carrier, trackingNumber, trackingUrl } });
+    if (!r.ok) setError(r.message);
+    else {
+      setNotice(shipping.edit ? `Guardamos los datos de envío del pedido #${o.number}.` : `El pedido #${o.number} quedó como enviado y se le avisó al cliente.`);
+      setShipping(null);
+    }
+    await res.reload();
+    setBusy(null);
+  }
+
+  async function deliver(o: Order) {
+    if (!window.confirm(`¿Marcar el pedido #${o.number} como entregado? Se le avisa al cliente.`)) return;
+    setBusy(o.id);
+    setError(null);
+    setNotice(null);
+    const r = await api(`/api/store/orders/${o.id}`, { method: "POST", body: { action: "mark_delivered" } });
+    if (!r.ok) setError(r.message);
+    else setNotice(`El pedido #${o.number} quedó como entregado y se le avisó al cliente.`);
+    await res.reload();
+    setBusy(null);
+  }
 
   /** Consulta a Mercado Pago como va el pago (por si el aviso no llego). Si lo rechazaron o venció, se le avisa al cliente. */
   async function checkPayment(o: Order) {
@@ -175,10 +207,49 @@ export function StoreOrdersView() {
                   {o.status === "paid" && o.paidAt && (
                     <p className="text-green-800">Pagado {fmt.dayLabel(o.paidAt)} {fmt.time(o.paidAt)}{o.paymentProvider === "manual" ? " (marcado a mano)" : " con Mercado Pago"}.</p>
                   )}
+                  {(o.status === "shipped" || o.status === "delivered") && (
+                    <p className="text-sky-800">
+                      {o.shippedAt ? `Enviado ${fmt.dayLabel(o.shippedAt)}` : "Enviado"}
+                      {o.carrier ? ` por ${o.carrier}` : ""}
+                      {o.trackingNumber ? ` · guía ${o.trackingNumber}` : ""}
+                      {o.trackingUrl && (
+                        <>
+                          {" · "}
+                          <a href={o.trackingUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-teal-700 hover:underline">Rastrear</a>
+                        </>
+                      )}
+                      {o.status === "delivered" && o.deliveredAt ? ` · entregado ${fmt.dayLabel(o.deliveredAt)}` : ""}
+                    </p>
+                  )}
                   {o.status === "awaiting_payment" && o.paymentStatus && PAYMENT_STATUS[o.paymentStatus] && <p className="text-amber-800">Mercado Pago: {PAYMENT_STATUS[o.paymentStatus]}.</p>}
                   {o.status === "awaiting_payment" && !o.paymentUrl && <p className="text-amber-800">Sin liga de pago: cobra por otro medio y márcalo como pagado.</p>}
                   {o.status === "cancelled" && <p className="text-slate-500">Cancelado{o.cancelReason ? `: ${o.cancelReason}` : "."}</p>}
                 </div>
+
+                {allowed && (o.status === "paid" || o.status === "shipped") && (
+                  <div className="mt-3">
+                    {shipping?.id === o.id ? (
+                      <div className="space-y-2 rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
+                        <p className="text-sm font-medium text-slate-800">{shipping.edit ? "Datos del envío" : "Marcar como enviado"}</p>
+                        <div className="grid gap-2 sm:grid-cols-3">
+                          <input className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm" placeholder="Paquetería (opcional)" maxLength={60} value={shipping.carrier} onChange={(e) => setShipping({ ...shipping, carrier: e.target.value })} />
+                          <input className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm" placeholder="Número de guía (opcional)" maxLength={80} value={shipping.trackingNumber} onChange={(e) => setShipping({ ...shipping, trackingNumber: e.target.value })} />
+                          <input className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm" placeholder="Liga de rastreo (opcional)" maxLength={500} value={shipping.trackingUrl} onChange={(e) => setShipping({ ...shipping, trackingUrl: e.target.value })} />
+                        </div>
+                        <div className="flex gap-2">
+                          <Button className="px-3 py-1.5 text-xs" loading={busy === o.id} onClick={() => ship(o)}>{shipping.edit ? "Guardar" : "Marcar enviado y avisar al cliente"}</Button>
+                          <Button variant="ghost" className="px-3 py-1.5 text-xs" disabled={busy === o.id} onClick={() => setShipping(null)}>Cancelar</Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {o.status === "paid" && <Button className="px-3 py-1.5 text-xs" onClick={() => setShipping({ id: o.id, carrier: "", trackingNumber: "", trackingUrl: "", edit: false })}>Marcar como enviado</Button>}
+                        {o.status === "shipped" && <Button variant="secondary" className="px-3 py-1.5 text-xs" onClick={() => setShipping({ id: o.id, carrier: o.carrier ?? "", trackingNumber: o.trackingNumber ?? "", trackingUrl: o.trackingUrl ?? "", edit: true })}>Editar guía</Button>}
+                        <Button variant={o.status === "shipped" ? "primary" : "secondary"} className="px-3 py-1.5 text-xs" loading={busy === o.id} onClick={() => deliver(o)}>Marcar como entregado</Button>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {o.status === "awaiting_payment" && (
                   <div className="mt-3 flex flex-wrap items-center gap-2">

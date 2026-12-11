@@ -136,6 +136,7 @@ registerModulePrompt("tienda", {
     "- Responder dudas de productos, precios, tallas, colores y existencias usando buscar_productos, y mandar fotos con enviar_foto_producto.",
     "- Tomar y guardar la dirección de entrega del cliente (también desde la ubicación que mande por WhatsApp).",
     "- Levantar el pedido y mandar la liga de pago (crear_pedido_tienda, liga_de_pago).",
+    "- Decirle al cliente cómo va su pedido: pagado, en camino (con paquetería y guía) o entregado (estado_pedido_tienda).",
   ],
   truthRules: [
     "Productos, precios, variantes (tallas, colores) y existencias salen SOLO de buscar_productos. Si un producto o una variante no aparece, no lo venden: no lo ofrezcas. Si está agotado (disponible: false), dilo y ofrece otra variante o producto que sí haya.",
@@ -148,6 +149,7 @@ registerModulePrompt("tienda", {
 4. Di los precios en pesos y menciona las opciones que tiene el producto (por ejemplo tallas y colores disponibles).
 5. Si quiere comprar, toma nota del producto, la variante y la cantidad, y resuelve la DIRECCIÓN DE ENTREGA (abajo). Con la dirección lista, llama crear_pedido_tienda SIN confirmado, lee el resumen (productos, envío, total y dirección) y, cuando diga que sí, llámala con confirmado=true. Si devuelve liga_de_pago, mándasela completa y tal cual; si no, sigue su instrucción.
 6. Si pide otra vez la liga, se le venció o no le abre, usa liga_de_pago. Nunca inventes ni modifiques una liga.
+7. Si pregunta por su pedido ("¿ya salió?", "¿dónde va?", "¿cuándo llega?"), usa estado_pedido_tienda y dile lo que devuelva. No prometas fechas de entrega que la herramienta no dé; si no hay guía todavía, dile que el equipo le avisará por aquí en cuanto salga.
 
 DIRECCIÓN DE ENTREGA:
 1. Consulta direccion_de_envio. Si tiene una predeterminada, pregúntale si se lo envían ahí (dísela completa); si dice que sí, usa elegir_direccion. Si cambió, pide la nueva.

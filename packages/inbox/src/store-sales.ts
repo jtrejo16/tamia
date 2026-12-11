@@ -485,6 +485,11 @@ export interface StoreOrderView {
   paymentUrl: string | null;
   paymentStatus: string | null;
   paidAt: Date | null;
+  shippedAt: Date | null;
+  deliveredAt: Date | null;
+  carrier: string | null;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
   stockShortage: boolean;
   cancelledAt: Date | null;
   cancelReason: string | null;
@@ -526,6 +531,11 @@ export async function listStoreOrders(
           paymentUrl: o.paymentUrl,
           paymentStatus: o.paymentStatus,
           paidAt: o.paidAt,
+          shippedAt: o.shippedAt,
+          deliveredAt: o.deliveredAt,
+          carrier: o.carrier,
+          trackingNumber: o.trackingNumber,
+          trackingUrl: o.trackingUrl,
           stockShortage: o.stockShortage,
           cancelledAt: o.cancelledAt,
           cancelReason: o.cancelReason,
@@ -582,15 +592,39 @@ export async function updateStoreOrder(
   orderId: string,
   raw: unknown,
   now = new Date(),
-): Promise<Success<{ messageId: string | null }> | Failure<"forbidden" | "module_off" | "not_found" | "invalid" | "already_paid">> {
+): Promise<Success<{ messageId: string | null }> | Failure<"forbidden" | "module_off" | "not_found" | "invalid" | "already_paid" | "wrong_status">> {
   const b = (raw ?? {}) as Record<string, unknown>;
   const action = b.action;
-  if (action !== "mark_paid" && action !== "cancel") return fail("invalid");
+  if (action !== "mark_paid" && action !== "cancel" && action !== "mark_shipped" && action !== "mark_delivered") return fail("invalid");
+  const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) || null : null);
   return withTenant(db, scope(ctx), async (tx) => {
     const denied = await storeGate(tx, ctx, "manage_appointments");
     if (denied) return denied;
     const [order] = await tx.select().from(storeOrders).where(eq(storeOrders.id, orderId));
     if (!order) return fail("not_found" as const);
+    if (action === "mark_shipped") {
+      // Solo un pedido pagado sale a camino. Si ya iba en camino, se pueden corregir la guia y la paqueteria (sin volver a avisar).
+      if (order.status !== "paid" && order.status !== "shipped") return fail("wrong_status" as const);
+      const carrier = text(b.carrier, 60);
+      const trackingNumber = text(b.trackingNumber, 80);
+      let trackingUrl = text(b.trackingUrl, 500);
+      if (trackingUrl && !/^https?:\/\/\S+$/i.test(trackingUrl)) return fail("invalid" as const);
+      if (trackingUrl && !trackingUrl.includes(".")) trackingUrl = null;
+      const again = order.status === "shipped";
+      await tx.update(storeOrders).set({ status: "shipped", shippedAt: order.shippedAt ?? now, carrier, trackingNumber, trackingUrl, updatedAt: now }).where(eq(storeOrders.id, orderId));
+      await tx.insert(auditLog).values({ tenantId: ctx.tenantId, userId: ctx.userId, action: again ? "store_order.tracking_updated" : "store_order.shipped", entity: "store_order", entityId: orderId, diff: { number: order.number, carrier, trackingNumber } as never });
+      if (again) return { ok: true as const, messageId: null };
+      const lines = [`¡Tu pedido #${order.number} va en camino! 🚚`];
+      if (carrier || trackingNumber) lines.push(`${carrier ? `Paquetería: ${carrier}. ` : ""}${trackingNumber ? `Guía: ${trackingNumber}.` : ""}`.trim());
+      if (trackingUrl) lines.push(`Puedes rastrearlo aquí: ${trackingUrl}`);
+      return { ok: true as const, messageId: await queueCustomerMessage(tx, ctx.tenantId, order, lines.join("\n")) };
+    }
+    if (action === "mark_delivered") {
+      if (order.status !== "paid" && order.status !== "shipped") return fail("wrong_status" as const);
+      await tx.update(storeOrders).set({ status: "delivered", shippedAt: order.shippedAt ?? now, deliveredAt: now, updatedAt: now }).where(eq(storeOrders.id, orderId));
+      await tx.insert(auditLog).values({ tenantId: ctx.tenantId, userId: ctx.userId, action: "store_order.delivered", entity: "store_order", entityId: orderId, diff: { number: order.number } as never });
+      return { ok: true as const, messageId: await queueCustomerMessage(tx, ctx.tenantId, order, `Tu pedido #${order.number} ya fue entregado ✅ ¡Gracias por tu compra! Si algo no quedó bien, escríbenos por aquí.`) };
+    }
     if (action === "mark_paid") {
       if (order.status !== "awaiting_payment" && order.status !== "cancelled") return fail("already_paid" as const);
       const r = await markStoreOrderPaid(tx, { tenantId: ctx.tenantId, orderId, provider: "manual", userId: ctx.userId, now });

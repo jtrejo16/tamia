@@ -81,6 +81,10 @@ export const storeOrders = pgTable(
     /** Algunas variantes no tenian piezas suficientes al pagarse: el equipo debe revisar. */
     stockShortage: boolean("stock_shortage").notNull().default(false),
     shippedAt: timestamp("shipped_at", { withTimezone: true }),
+    /** Seguimiento del envio: paqueteria, numero de guia y liga para rastrearlo (todo opcional). */
+    carrier: text("carrier"),
+    trackingNumber: text("tracking_number"),
+    trackingUrl: text("tracking_url"),
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     cancelReason: text("cancel_reason"),
