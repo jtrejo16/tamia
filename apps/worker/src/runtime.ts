@@ -117,7 +117,7 @@ export function startSystem(config: WorkerConfig, system: WorkerSystem): () => v
     db: db.db,
     llm,
     geocoder: createGeocoder({ googleApiKey: config.googleMapsApiKey }),
-    payments: mpStore ? createStorePaymentLinks(db.db, mpStore, process.env.PUBLIC_BASE_URL?.trim() || null) : undefined,
+    payments: mpStore ? createStorePaymentLinks(db.db, mpStore) : undefined,
     enqueueOutbound: enqueue.outbound,
     lock,
     limiter,

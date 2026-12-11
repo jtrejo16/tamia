@@ -3,7 +3,7 @@ import { encryptSecret } from "@empleado/shared";
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildMercadoPagoAuthUrl, getStoreSalesSettings, handleStorePaymentNotice, listStoreOrders, saveStoreSalesSettings, updateStoreOrder, type MercadoPagoAppDeps } from "../src";
+import { buildMercadoPagoAuthUrl, createStorePaymentLinks, getStoreSalesSettings, handleStoreOrderNotice, listStoreOrders, saveStoreSalesSettings, updateStoreOrder, type MercadoPagoAppDeps } from "../src";
 import { dropWorld, makeWorld, openDbs, type Dbs, type World } from "./helpers";
 
 let dbs: Dbs;
@@ -19,22 +19,25 @@ afterAll(async () => {
 
 const key = randomBytes(32);
 
-/** Fetch falso de Mercado Pago: responde el pago que se le diga. */
-function mpWith(payment: Record<string, unknown>) {
+/** Fetch falso de Mercado Pago: responde la orden que se le diga (y guarda lo que se le manda). */
+function mpWith(order: Record<string, unknown>) {
   const fetchMock = vi.fn(async (url: string) => {
-    if (url.includes("/v1/payments/")) return new Response(JSON.stringify(payment), { status: 200 });
-    return new Response("{}", { status: 404 });
+    if (url.includes('/v1/orders/')) return new Response(JSON.stringify(order), { status: 200 });
+    return new Response('{}', { status: 404 });
   });
-  const deps: MercadoPagoAppDeps = { clientId: "app", clientSecret: "secret", key, fetch: fetchMock as unknown as typeof fetch };
+  const deps: MercadoPagoAppDeps = { clientId: 'app', clientSecret: 'secret', key, fetch: fetchMock as unknown as typeof fetch };
   return { deps, fetchMock };
 }
 
-async function seed(): Promise<{ w: World; orderId: string; variantId: string }> {
+const paidOrder = (orderId: string, extra: Record<string, unknown> = {}) => ({ id: 'ORD01TEST', status: 'processed', external_reference: orderId, user_id: 777, currency: 'MXN', total_amount: '799.00', total_paid_amount: '799.00', transactions: { payments: [{ id: 'PAY01TEST' }] }, ...extra });
+
+async function seed(): Promise<{ w: World; orderId: string; variantId: string; accountId: string }> {
   const w = await makeWorld(dbs.owner);
   worlds.push(w);
+  const accountId = String(Math.floor(Math.random() * 9e12) + 1e12); // unico por negocio: asi se ubica al negocio por su cuenta
   const db = dbs.owner.db;
   await db.update(tenants).set({ vertical: "tienda" }).where(eq(tenants.id, w.tenantId));
-  await db.insert(paymentConnections).values({ tenantId: w.tenantId, accountId: "777", accessTokenEnc: encryptSecret("APP_USR-token", key, `mp:${w.tenantId}`) });
+  await db.insert(paymentConnections).values({ tenantId: w.tenantId, accountId, accessTokenEnc: encryptSecret("APP_USR-token", key, `mp:${w.tenantId}`) });
   const [p] = await db.insert(storeProducts).values({ tenantId: w.tenantId, name: "Playera", priceCents: 35000 }).returning();
   const [v] = await db.insert(storeVariants).values({ tenantId: w.tenantId, productId: p!.id, optionValues: [], stock: 2 }).returning();
   const [o] = await db
@@ -55,7 +58,7 @@ async function seed(): Promise<{ w: World; orderId: string; variantId: string }>
     })
     .returning();
   await db.insert(storeOrderItems).values({ tenantId: w.tenantId, orderId: o!.id, productId: p!.id, variantId: v!.id, name: "Playera", unitPriceCents: 35000, quantity: 3 });
-  return { w, orderId: o!.id, variantId: v!.id };
+  return { w, orderId: o!.id, variantId: v!.id, accountId };
 }
 
 const orderOf = (w: World, id: string) => withTenant(dbs.app.db, { tenantId: w.tenantId }, async (tx) => (await tx.select().from(storeOrders).where(eq(storeOrders.id, id)))[0]!);
@@ -69,16 +72,62 @@ describe("Mercado Pago del negocio", () => {
   });
 });
 
-describe("aviso de pago", () => {
-  it("pago aprobado de la cuenta del negocio: marca pagado, descuenta piezas y confirma al cliente (una sola vez)", async () => {
-    const { w, orderId, variantId } = await seed();
-    const { deps, fetchMock } = mpWith({ id: 555, status: "approved", external_reference: orderId, collector_id: 777, transaction_amount: 799, currency_id: "MXN" });
-    const r = await handleStorePaymentNotice(dbs.app.db, deps, { tenantId: w.tenantId, paymentId: "555" });
-    expect(r).toMatchObject({ status: "paid", orderId });
-    expect(fetchMock.mock.calls[0]![0]).toContain("/v1/payments/555");
+describe("liga de pago (Orders)", () => {
+  it("crea la orden con el token del negocio y regresa su checkout_url", async () => {
+    const { w, orderId, accountId } = await seed();
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ id: "ORD01NEW", checkout_url: "https://www.mercadopago.com.mx/checkout/v1/redirect?order_id=ORD01NEW" }), { status: 201 });
+    });
+    const links = createStorePaymentLinks(dbs.app.db, { clientId: "app", clientSecret: "s", key, fetch: fetchMock as unknown as typeof fetch });
+    const r = await links.create(w.tenantId, { orderId, number: 1, items: [{ id: "v1", title: "Playera", quantity: 2, unitPriceCents: 34990 }], shippingCents: 9900, expiresAt: new Date(Date.now() + 48 * 3600_000) });
+    expect(r).toMatchObject({ ok: true, url: expect.stringContaining("checkout/v1/redirect"), preferenceId: "ORD01NEW" });
+    expect(calls[0]!.url).toBe("https://api.mercadopago.com/v1/orders");
+    const headers = calls[0]!.init.headers as Record<string, string>;
+    expect(headers.Authorization).toBe("Bearer APP_USR-token");
+    expect(headers["X-Idempotency-Key"]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(JSON.parse(String(calls[0]!.init.body))).toMatchObject({
+      type: "online",
+      processing_mode: "manual",
+      total_amount: "798.80",
+      external_reference: orderId,
+      expiration_time: expect.stringMatching(/^PT(47|48)H$/),
+      items: [{ title: "Playera", quantity: 2, unit_price: "349.90" }, { title: "Envío", quantity: 1, unit_price: "99.00" }],
+    });
+    expect(accountId).toBeTruthy();
+  });
 
-    const o = await orderOf(w, orderId);
-    expect(o).toMatchObject({ status: "paid", paymentId: "555", paymentStatus: "approved", stockShortage: true });
+  it("si Mercado Pago no acepta varios artículos, reintenta con uno solo por el total", async () => {
+    const { w, orderId } = await seed();
+    const bodies: Array<{ items: unknown[]; total_amount: string }> = [];
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return bodies.length === 1 ? new Response(JSON.stringify({ message: "maximum 1 items required" }), { status: 400 }) : new Response(JSON.stringify({ id: "ORD02", checkout_url: "https://mp.example/c" }), { status: 201 });
+    });
+    const links = createStorePaymentLinks(dbs.app.db, { clientId: "app", clientSecret: "s", key, fetch: fetchMock as unknown as typeof fetch });
+    const r = await links.create(w.tenantId, { orderId, number: 7, items: [{ id: "v1", title: "Playera", quantity: 1, unitPriceCents: 10000 }], shippingCents: 5000, expiresAt: new Date(Date.now() + 24 * 3600_000) });
+    expect(r).toMatchObject({ ok: true, url: "https://mp.example/c" });
+    expect(bodies[1]).toMatchObject({ total_amount: "150.00", items: [{ title: "Pedido #7", quantity: 1, unit_price: "150.00" }] });
+  });
+
+  it("sin cuenta conectada no genera liga", async () => {
+    const { w, orderId } = await seed();
+    await dbs.owner.db.delete(paymentConnections).where(eq(paymentConnections.tenantId, w.tenantId));
+    const links = createStorePaymentLinks(dbs.app.db, { clientId: "app", clientSecret: "s", key, fetch: vi.fn() as unknown as typeof fetch });
+    expect(await links.create(w.tenantId, { orderId, number: 1, items: [], shippingCents: 0, expiresAt: new Date(Date.now() + 3600_000) })).toMatchObject({ ok: false, error: "not_connected" });
+  });
+});
+
+describe("aviso de pago (Orders)", () => {
+  it("orden pagada de la cuenta del negocio: marca pagado, descuenta piezas y confirma al cliente (una sola vez)", async () => {
+    const { w, orderId, variantId, accountId } = await seed();
+    const { deps, fetchMock } = mpWith(paidOrder(orderId, { user_id: Number(accountId) }));
+    const r = await handleStoreOrderNotice(dbs.app.db, deps, { accountId, mpOrderId: "ORD01TEST" });
+    expect(r).toMatchObject({ status: "paid", orderId, tenantId: w.tenantId });
+    expect(fetchMock.mock.calls[0]![0]).toContain("/v1/orders/ORD01TEST");
+
+    expect(await orderOf(w, orderId)).toMatchObject({ status: "paid", paymentId: "PAY01TEST", paymentStatus: "processed", stockShortage: true });
     expect(await stockOf(variantId)).toBe(0); // habia 2 y se vendieron 3: queda en 0 y se marca para revisar
 
     const [m] = await withTenant(dbs.app.db, { tenantId: w.tenantId }, (tx) => tx.select().from(messages).where(eq(messages.id, r.status === "paid" ? r.messageId! : "")));
@@ -86,28 +135,30 @@ describe("aviso de pago", () => {
     expect(m!.body).toMatch(/Recibimos tu pago.*#1.*\$799\.00 MXN/);
 
     // Mercado Pago repite el aviso: no se descuenta dos veces.
-    expect(await handleStorePaymentNotice(dbs.app.db, deps, { tenantId: w.tenantId, paymentId: "555" })).toMatchObject({ status: "ignored", reason: "already" });
+    expect(await handleStoreOrderNotice(dbs.app.db, deps, { accountId, mpOrderId: "ORD01TEST" })).toMatchObject({ status: "ignored", reason: "already" });
     expect(await stockOf(variantId)).toBe(0);
   });
 
-  it("ignora pagos de otra cuenta, montos menores y pagos no aprobados", async () => {
-    const { w, orderId, variantId } = await seed();
-    const other = mpWith({ id: 1, status: "approved", external_reference: orderId, collector_id: 999, transaction_amount: 799 });
-    expect(await handleStorePaymentNotice(dbs.app.db, other.deps, { tenantId: w.tenantId, paymentId: "1" })).toMatchObject({ status: "ignored", reason: "other_account" });
-    const short = mpWith({ id: 2, status: "approved", external_reference: orderId, collector_id: 777, transaction_amount: 10 });
-    expect(await handleStorePaymentNotice(dbs.app.db, short.deps, { tenantId: w.tenantId, paymentId: "2" })).toMatchObject({ status: "ignored", reason: "amount_mismatch" });
-    const oxxo = mpWith({ id: 3, status: "pending", external_reference: orderId, collector_id: 777, transaction_amount: 799 });
-    expect(await handleStorePaymentNotice(dbs.app.db, oxxo.deps, { tenantId: w.tenantId, paymentId: "3" })).toMatchObject({ status: "updated", paymentStatus: "pending" });
-    expect(await orderOf(w, orderId)).toMatchObject({ status: "awaiting_payment", paymentStatus: "pending" });
+  it("ignora órdenes de otra cuenta, montos menores y las que aún no se pagan", async () => {
+    const { w, orderId, variantId, accountId } = await seed();
+    const other = mpWith(paidOrder(orderId, { user_id: 999 }));
+    expect(await handleStoreOrderNotice(dbs.app.db, other.deps, { accountId, mpOrderId: "ORD01TEST" })).toMatchObject({ status: "ignored", reason: "other_account" });
+    const short = mpWith(paidOrder(orderId, { user_id: Number(accountId), total_paid_amount: "10.00" }));
+    expect(await handleStoreOrderNotice(dbs.app.db, short.deps, { accountId, mpOrderId: "ORD01TEST" })).toMatchObject({ status: "ignored", reason: "amount_mismatch" });
+    const oxxo = mpWith(paidOrder(orderId, { user_id: Number(accountId), status: "action_required" }));
+    expect(await handleStoreOrderNotice(dbs.app.db, oxxo.deps, { accountId, mpOrderId: "ORD01TEST" })).toMatchObject({ status: "updated", paymentStatus: "action_required" });
+    expect(await orderOf(w, orderId)).toMatchObject({ status: "awaiting_payment", paymentStatus: "action_required" });
     expect(await stockOf(variantId)).toBe(2);
   });
 
-  it("un pedido de otro negocio no se toca", async () => {
+  it("una cuenta que no está conectada, o una orden de otro negocio, no se toca", async () => {
     const a = await seed();
     const b = await seed();
-    const { deps } = mpWith({ id: 9, status: "approved", external_reference: a.orderId, collector_id: 777, transaction_amount: 799 });
-    expect(await handleStorePaymentNotice(dbs.app.db, deps, { tenantId: b.w.tenantId, paymentId: "9" })).toMatchObject({ status: "ignored", reason: "not_found" });
+    const { deps } = mpWith(paidOrder(a.orderId, { user_id: Number(b.accountId) }));
+    // La cuenta de B recibe una orden que apunta a un pedido de A: no existe en B.
+    expect(await handleStoreOrderNotice(dbs.app.db, deps, { accountId: b.accountId, mpOrderId: "ORD01TEST" })).toMatchObject({ status: "ignored", reason: "not_found" });
     expect(await orderOf(a.w, a.orderId)).toMatchObject({ status: "awaiting_payment" });
+    expect(await handleStoreOrderNotice(dbs.app.db, deps, { accountId: "00000", mpOrderId: "ORD01TEST" })).toMatchObject({ status: "ignored", reason: "not_connected" });
   });
 });
 

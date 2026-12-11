@@ -22,6 +22,10 @@ const money = (cents: number) => `$${(cents / 100).toLocaleString("es-MX", { min
 
 const PAYMENT_STATUS: Record<string, string> = {
   pending: "pago pendiente (por ejemplo OXXO sin pagar)",
+  action_required: "el cliente aún no termina de pagar",
+  failed: "el pago falló",
+  expired: "la orden venció sin pago",
+  canceled: "la orden se canceló",
   in_process: "pago en revisión",
   rejected: "el pago fue rechazado",
   cancelled: "el pago se canceló",

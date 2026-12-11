@@ -4,6 +4,7 @@ import {
   channels,
   conversations,
   messages,
+  paymentConnectionTenant,
   paymentConnections,
   storeOrderItems,
   storeOrders,
@@ -16,6 +17,7 @@ import {
   type Tx,
 } from "@empleado/db";
 import { decryptSecret, encryptSecret, hasModule, modulesFor } from "@empleado/shared";
+import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { parsePriceToCents } from "./csv";
 import { can, fail, type Failure, type PanelContext, type Success } from "./types";
@@ -24,9 +26,9 @@ import { can, fail, type Failure, type PanelContext, type Success } from "./type
  * Ventas de la tienda con la cuenta de Mercado Pago DEL NEGOCIO (OAuth): el dinero va directo a su cuenta, nunca a Jovia.
  *
  *  - Conectar: el dueño autoriza a la app de Jovia en Mercado Pago; guardamos su token cifrado (ligado al negocio).
- *  - Cobrar: por cada pedido se crea una "preferencia" de Checkout Pro (liga de pago) con el token del negocio.
- *  - Aviso de pago: Mercado Pago avisa a /api/webhooks/mercadopago/store/<negocio>. No se confia en el aviso: se consulta
- *    el pago con el token del negocio, se verifica que el cobro sea de SU cuenta y del monto del pedido, y entonces se marca
+ *  - Cobrar: por cada pedido se crea una orden de Checkout Pro (API de Orders) y su checkout_url es la liga de pago, con el token del negocio.
+ *  - Aviso de pago: Mercado Pago avisa (tema "order") a /api/webhooks/mercadopago/orders. No se confia en el aviso: se consulta
+ *    la orden con el token del negocio, se verifica que sea de SU cuenta y del monto del pedido, y entonces se marca
  *    pagado, se descuentan existencias y se le confirma al cliente.
  */
 
@@ -38,6 +40,8 @@ export interface MercadoPagoAppDeps {
   fetch?: typeof fetch;
   apiBase?: string;
   authBase?: string;
+  /** Pruebas: al canjear el codigo se piden credenciales de prueba (test_token). */
+  testMode?: boolean;
 }
 
 const API = "https://api.mercadopago.com";
@@ -47,7 +51,10 @@ const REFRESH_MARGIN_MS = 7 * 24 * 3600_000;
 
 const scope = (ctx: PanelContext) => ({ tenantId: ctx.tenantId, userId: ctx.userId });
 const aad = (tenantId: string) => `mp:${tenantId}`;
-const pesos = (cents: number) => Math.round(cents) / 100;
+/** Monto en pesos como texto con dos decimales ("349.90"), como lo pide la API de Orders. */
+const money = (cents: number) => (Math.round(cents) / 100).toFixed(2);
+/** Monto para mostrarle al cliente ("$799.00 MXN"). */
+const moneyLabel = (cents: number) => `$${(cents / 100).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN`;
 
 export class MercadoPagoAppError extends Error {
   constructor(
@@ -59,12 +66,12 @@ export class MercadoPagoAppError extends Error {
   }
 }
 
-async function mpCall<T>(deps: Pick<MercadoPagoAppDeps, "fetch" | "apiBase">, method: string, path: string, token: string | null, body?: unknown): Promise<T> {
+async function mpCall<T>(deps: Pick<MercadoPagoAppDeps, "fetch" | "apiBase">, method: string, path: string, token: string | null, body?: unknown, extraHeaders?: Record<string, string>): Promise<T> {
   let res: Response;
   try {
     res = await (deps.fetch ?? fetch)(`${(deps.apiBase ?? API).replace(/\/$/, "")}${path}`, {
       method,
-      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), "Content-Type": "application/json" },
+      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), "Content-Type": "application/json", ...extraHeaders },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(15_000),
     });
@@ -114,6 +121,7 @@ export async function connectMercadoPago(
       grant_type: "authorization_code",
       code: input.code,
       redirect_uri: input.redirectUri,
+      ...(deps.testMode ? { test_token: true } : {}),
     });
   } catch (e) {
     const status = e instanceof MercadoPagoAppError ? e.status : 0;
@@ -206,28 +214,37 @@ export async function mercadoPagoTokenFor(db: Database, deps: MercadoPagoAppDeps
 
 // ------------------------------------------------------------------------------------------ ligas de pago
 
-/** Implementacion de las ligas de pago que usa el asistente. `baseUrl` = URL publica del panel (para los avisos). */
-export function createStorePaymentLinks(db: Database, deps: MercadoPagoAppDeps, baseUrl: string | null): PaymentLinks {
+/** Implementacion de las ligas de pago que usa el asistente (Checkout Pro con la API de Orders, con el token del negocio). */
+export function createStorePaymentLinks(db: Database, deps: MercadoPagoAppDeps): PaymentLinks {
   return {
     async create(tenantId: string, input: PaymentLinkInput): Promise<PaymentLinkResult> {
       const auth = await mercadoPagoTokenFor(db, deps, tenantId);
       if (!auth) return { ok: false, error: "not_connected" };
-      const publicBase = baseUrl && /^https:\/\//.test(baseUrl) ? baseUrl.replace(/\/$/, "") : null;
-      const items = input.items.map((i) => ({ id: i.id, title: i.title.slice(0, 250), quantity: i.quantity, unit_price: pesos(i.unitPriceCents), currency_id: "MXN" }));
-      if (input.shippingCents > 0) items.push({ id: "envio", title: "Envío", quantity: 1, unit_price: pesos(input.shippingCents), currency_id: "MXN" });
+      const items = input.items.map((i) => ({ title: i.title.slice(0, 250), quantity: i.quantity, unit_price: money(i.unitPriceCents) }));
+      if (input.shippingCents > 0) items.push({ title: "Envío", quantity: 1, unit_price: money(input.shippingCents) });
+      const total = input.items.reduce((n, i) => n + i.unitPriceCents * i.quantity, 0) + Math.max(0, input.shippingCents);
+      const hours = Math.max(1, Math.ceil((input.expiresAt.getTime() - Date.now()) / 3600_000));
+      const base = {
+        type: "online",
+        processing_mode: "manual",
+        total_amount: money(total),
+        external_reference: input.orderId,
+        description: `Pedido #${input.number}`.slice(0, 150),
+        expiration_time: `PT${hours}H`,
+      };
+      const attempt = (orderItems: Array<{ title: string; quantity: number; unit_price: string }>) =>
+        mpCall<{ id?: string; checkout_url?: string }>(deps, "POST", "/v1/orders", auth.token, { ...base, items: orderItems }, { "X-Idempotency-Key": randomUUID() });
       try {
-        const pref = await mpCall<{ id?: string; init_point?: string }>(deps, "POST", "/checkout/preferences", auth.token, {
-          items,
-          external_reference: input.orderId,
-          // Sin URL publica (desarrollo local) no hay avisos: el pago se puede marcar a mano en el panel.
-          ...(publicBase ? { notification_url: `${publicBase}/api/webhooks/mercadopago/store/${tenantId}` } : {}),
-          expires: true,
-          expiration_date_to: input.expiresAt.toISOString(),
-          statement_descriptor: undefined,
-          metadata: { tenant_id: tenantId, order_id: input.orderId, order_number: input.number },
-        });
-        if (!pref.id || !pref.init_point) return { ok: false, error: "provider_error" };
-        return { ok: true, url: pref.init_point, preferenceId: pref.id };
+        let order: { id?: string; checkout_url?: string };
+        try {
+          order = await attempt(items);
+        } catch (e) {
+          // Si Mercado Pago no acepta varios articulos en una orden, se manda uno solo con el total del pedido.
+          if (!(e instanceof MercadoPagoAppError) || e.status !== 400 || items.length < 2) throw e;
+          order = await attempt([{ title: `Pedido #${input.number}`, quantity: 1, unit_price: money(total) }]);
+        }
+        if (!order.id || !order.checkout_url) return { ok: false, error: "provider_error" };
+        return { ok: true, url: order.checkout_url, preferenceId: order.id };
       } catch (e) {
         console.error(`[mercadopago-store] no se pudo crear la liga (${e instanceof MercadoPagoAppError ? e.status : 0}): ${e instanceof Error ? e.message : e}`);
         return { ok: false, error: "provider_error" };
@@ -235,10 +252,6 @@ export function createStorePaymentLinks(db: Database, deps: MercadoPagoAppDeps, 
     },
   };
 }
-
-// ------------------------------------------------------------------------------------------ pago recibido
-
-const money = (cents: number) => `$${(cents / 100).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN`;
 
 /**
  * Marca pagado un pedido (aviso de Mercado Pago o a mano desde el panel): descuenta existencias y deja en cola la
@@ -305,7 +318,7 @@ export async function markStoreOrderPaid(
           direction: "out",
           sender: "bot",
           type: "text",
-          body: `¡Recibimos tu pago! ✅ Tu pedido #${order.number} por ${money(order.totalCents)} quedó pagado. Te avisamos por aquí cuando lo enviemos.`,
+          body: `¡Recibimos tu pago! ✅ Tu pedido #${order.number} por ${moneyLabel(order.totalCents)} quedó pagado. Te avisamos por aquí cuando lo enviemos.`,
           status: "queued",
         })
         .returning({ id: messages.id });
@@ -315,48 +328,58 @@ export async function markStoreOrderPaid(
   return { applied: true, messageId };
 }
 
-interface RawPayment {
-  id?: number | string;
+
+interface RawOrder {
+  id?: string;
   status?: string;
   external_reference?: string;
-  collector_id?: number | string;
-  transaction_amount?: number;
-  currency_id?: string;
+  total_amount?: string | number;
+  total_paid_amount?: string | number;
+  currency?: string;
+  user_id?: string | number;
+  transactions?: { payments?: Array<{ id?: string }> };
 }
 
-export type StorePaymentNoticeResult =
-  | { status: "paid"; orderId: string; messageId: string | null }
+export type StoreOrderNoticeResult =
+  | { status: "paid"; tenantId: string; orderId: string; messageId: string | null }
   | { status: "updated"; orderId: string; paymentStatus: string }
   | { status: "ignored"; reason: "not_connected" | "not_found" | "other_account" | "amount_mismatch" | "already" };
 
-/** Aviso de pago de Mercado Pago para un pedido de la tienda. El estado real se consulta con el token del negocio. */
-export async function handleStorePaymentNotice(db: Database, deps: MercadoPagoAppDeps, input: { tenantId: string; paymentId: string; now?: Date }): Promise<StorePaymentNoticeResult> {
+/**
+ * Aviso de Mercado Pago (tema "order") de una orden de la tienda. El aviso llega a UNA url de la app de Jovia y trae la cuenta
+ * vendedora (user_id): con ella se ubica al negocio. No se confia en el contenido: se consulta la orden con el token del negocio.
+ */
+export async function handleStoreOrderNotice(db: Database, deps: MercadoPagoAppDeps, input: { accountId: string; mpOrderId: string; now?: Date }): Promise<StoreOrderNoticeResult> {
   const now = input.now ?? new Date();
-  const auth = await mercadoPagoTokenFor(db, deps, input.tenantId, now);
-  if (!auth) return { status: "ignored", reason: "not_connected" };
-  const p = await mpCall<RawPayment>(deps, "GET", `/v1/payments/${encodeURIComponent(input.paymentId)}`, auth.token);
-  // El cobro debe ser de la cuenta conectada por ESTE negocio (nadie puede marcar pagado con un pago de otra cuenta).
-  if (p.collector_id != null && String(p.collector_id) !== auth.accountId) return { status: "ignored", reason: "other_account" };
-  const orderId = p.external_reference ?? "";
+  const tenantId = await paymentConnectionTenant(db, "mercadopago", input.accountId);
+  if (!tenantId) return { status: "ignored", reason: "not_connected" };
+  const auth = await mercadoPagoTokenFor(db, deps, tenantId, now);
+  if (!auth || auth.accountId !== input.accountId) return { status: "ignored", reason: "not_connected" };
+  const o = await mpCall<RawOrder>(deps, "GET", `/v1/orders/${encodeURIComponent(input.mpOrderId)}`, auth.token);
+  // La orden debe ser de la cuenta conectada por ESTE negocio.
+  if (o.user_id != null && String(o.user_id) !== auth.accountId) return { status: "ignored", reason: "other_account" };
+  const orderId = o.external_reference ?? "";
   if (!/^[0-9a-f-]{36}$/i.test(orderId)) return { status: "ignored", reason: "not_found" };
+  const paymentId = o.transactions?.payments?.[0]?.id ?? o.id ?? input.mpOrderId;
 
-  return withTenant(db, { tenantId: input.tenantId }, async (tx): Promise<StorePaymentNoticeResult> => {
+  return withTenant(db, { tenantId }, async (tx): Promise<StoreOrderNoticeResult> => {
     const [order] = await tx.select().from(storeOrders).where(eq(storeOrders.id, orderId));
     if (!order) return { status: "ignored", reason: "not_found" };
-    const status = p.status ?? "unknown";
-    if (status !== "approved") {
+    const status = o.status ?? "unknown";
+    if (status !== "processed") {
       if (order.status === "awaiting_payment") {
-        await tx.update(storeOrders).set({ paymentId: String(p.id ?? input.paymentId), paymentStatus: status, updatedAt: now }).where(eq(storeOrders.id, order.id));
+        await tx.update(storeOrders).set({ paymentId: String(paymentId), paymentStatus: status, updatedAt: now }).where(eq(storeOrders.id, order.id));
       }
       return { status: "updated", orderId, paymentStatus: status };
     }
-    if (p.currency_id && p.currency_id !== "MXN") return { status: "ignored", reason: "amount_mismatch" };
-    if (typeof p.transaction_amount === "number" && Math.round(p.transaction_amount * 100) < order.totalCents) {
-      await tx.update(storeOrders).set({ paymentId: String(p.id ?? input.paymentId), paymentStatus: "amount_mismatch", updatedAt: now }).where(eq(storeOrders.id, order.id));
+    if (o.currency && o.currency !== "MXN") return { status: "ignored", reason: "amount_mismatch" };
+    const paid = Number(o.total_paid_amount ?? o.total_amount);
+    if (!Number.isFinite(paid) || Math.round(paid * 100) < order.totalCents) {
+      await tx.update(storeOrders).set({ paymentId: String(paymentId), paymentStatus: "amount_mismatch", updatedAt: now }).where(eq(storeOrders.id, order.id));
       return { status: "ignored", reason: "amount_mismatch" };
     }
-    const r = await markStoreOrderPaid(tx, { tenantId: input.tenantId, orderId, provider: "mercadopago", paymentId: String(p.id ?? input.paymentId), paymentStatus: status, now });
-    return r.applied ? { status: "paid", orderId, messageId: r.messageId } : { status: "ignored", reason: "already" };
+    const r = await markStoreOrderPaid(tx, { tenantId, orderId, provider: "mercadopago", paymentId: String(paymentId), paymentStatus: status, now });
+    return r.applied ? { status: "paid", tenantId, orderId, messageId: r.messageId } : { status: "ignored", reason: "already" };
   });
 }
 

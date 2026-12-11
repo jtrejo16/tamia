@@ -128,6 +128,12 @@ export async function storeOrdersToNotify(db: Database, limit = 50): Promise<Arr
   return rows.map((r) => ({ tenantId: r.tenant_id, orderId: r.order_id }));
 }
 
+/** Negocio dueno de una cuenta de cobro conectada (para los avisos de pago, que traen la cuenta y no el negocio). */
+export async function paymentConnectionTenant(db: Database, provider: string, accountId: string): Promise<string | null> {
+  const rows = await db.execute<{ id: string | null }>(sql`select payment_connection_tenant(${provider}, ${accountId}) as id`);
+  return rows[0]?.id ?? null;
+}
+
 /** Citas a las que toca pedirles resena (de negocios con la funcion encendida). Solo ids. */
 export async function reviewsDue(db: Database, now: Date, limit = 50): Promise<Array<{ tenantId: string; appointmentId: string }>> {
   const rows = await db.execute<{ tenant_id: string; appointment_id: string }>(sql`select * from reviews_due(${now.toISOString()}::timestamptz, ${limit})`);
